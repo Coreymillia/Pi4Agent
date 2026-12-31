@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pi4Agent</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">π</span>
+      <div>
+        <h1>Pi4Agent</h1>
+        <p class="subtitle">local models on a Raspberry Pi</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <label class="model-picker">
+        <span class="sr-only">Model</span>
+        <select id="model-select" disabled>
+          <option>Loading models…</option>
+        </select>
+      </label>
+      <button id="new-chat-btn" class="btn ghost" type="button" title="Clear conversation">New chat</button>
+      <div id="status-pill" class="status-pill loading">
+        <span class="dot"></span>
+        <span id="status-text">Connecting…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="chat-panel">
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="empty-state" id="empty-state">
+          <h2>Ready when you are</h2>
+          <p>Chat with the local model running on your Raspberry Pi. Pick a model in the header to switch.</p>
+        </div>
+      </div>
+
+      <form id="composer" class="composer" autocomplete="off">
+        <textarea id="prompt" rows="1" placeholder="Message the model…"></textarea>
+        <div class="composer-actions">
+          <button id="stop-btn" class="btn danger hidden" type="button">Stop</button>
+          <button id="send-btn" class="btn primary" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+
+    <aside class="sidebar">
+      <details class="card settings">
+        <summary>Settings</summary>
+        <label>
+          <span>System prompt</span>
+          <textarea id="system-prompt" rows="4"></textarea>
+        </label>
+        <label>
+          <span>Temperature: <output id="temperature-value">0.7</output></span>
+          <input id="temperature" type="range" min="0" max="1.5" step="0.1" value="0.7">
+        </label>
+        <label>
+          <span>Max response tokens</span>
+          <input id="max-tokens" type="number" min="32" max="1024" step="32" value="512">
+        </label>
+      </details>
+
+      <div class="card info">
+        <h3>Model</h3>
+        <dl>
+          <dt>Active</dt>
+          <dd id="info-active">—</dd>
+          <dt>Role</dt>
+          <dd id="info-role">—</dd>
+          <dt>Quant</dt>
+          <dd id="info-quant">—</dd>
+          <dt>Loaded in</dt>
+          <dd id="info-load">—</dd>
+        </dl>
+        <p class="hint" id="info-hint">
+          One model is loaded at a time. Switching models restarts the local engine.
+        </p>
+      </div>
+
+      <div class="card info">
+        <h3>Device</h3>
+        <dl>
+          <dt>Threads</dt>
+          <dd id="info-threads">—</dd>
+          <dt>Context</dt>
+          <dd id="info-ctx">—</dd>
+          <dt>Engine port</dt>
+          <dd id="info-port">—</dd>
+        </dl>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

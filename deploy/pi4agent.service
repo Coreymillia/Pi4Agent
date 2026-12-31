@@ -1,0 +1,19 @@
+[Unit]
+Description=Pi4Agent local LLM chat WebUI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=coreymillia
+Group=coreymillia
+# Adjust paths if you deploy somewhere other than /home/coreymillia/Pi4Agent
+WorkingDirectory=/home/coreymillia/Pi4Agent
+ExecStart=/usr/bin/python3 /home/coreymillia/Pi4Agent/app/server.py
+Restart=on-failure
+RestartSec=5
+Environment=PI4AGENT_HOST=0.0.0.0
+Environment=PI4AGENT_PORT=8000
+
+[Install]
+WantedBy=multi-user.target

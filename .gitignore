@@ -1,0 +1,21 @@
+# Large model files (kept on the device, not in git)
+models/
+*.gguf
+*.part
+
+# Runtime state and logs
+logs/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# If llama.cpp is ever cloned inside this repo
+llama.cpp/
+
+# Editor / OS
+.DS_Store
+*.swp
+*~

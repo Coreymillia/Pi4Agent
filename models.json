@@ -1,0 +1,54 @@
+{
+  "default_model": "qwen-0.5b",
+  "defaults": {
+    "models_dir": "~/AI/models",
+    "llama_port": 8080,
+    "app_port": 8000,
+    "threads": 4,
+    "ctx_size": 2048,
+    "max_tokens": 512,
+    "temperature": 0.7
+  },
+  "models": [
+    {
+      "id": "qwen-0.5b",
+      "name": "Qwen2.5 0.5B Instruct",
+      "short": "Qwen 0.5B",
+      "role": "Fast general chat (default)",
+      "quant": "Q4_K_M",
+      "file": "qwen-general/qwen-0.5b.gguf",
+      "size": 491400032,
+      "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+    },
+    {
+      "id": "qwen-coder-1.5b",
+      "name": "Qwen2.5 Coder 1.5B Instruct",
+      "short": "Qwen Coder 1.5B",
+      "role": "Code generation and explanations",
+      "quant": "Q4_K_M",
+      "file": "qwen-coder/qwen-coder-1.5b.gguf",
+      "size": 1117320768,
+      "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+    },
+    {
+      "id": "deepseek-coder-1.3b",
+      "name": "DeepSeek Coder 1.3B Instruct",
+      "short": "DeepSeek Coder 1.3B",
+      "role": "Code generation and explanations",
+      "quant": "Q4_K_M",
+      "file": "deepseek-coder/deepseek-coder-1.3b-instruct-Q4_K_M.gguf",
+      "size": 873582624,
+      "url": "https://huggingface.co/TheBloke/deepseek-coder-1.3b-instruct-GGUF/resolve/main/deepseek-coder-1.3b-instruct.Q4_K_M.gguf"
+    },
+    {
+      "id": "deepseek-r1-1.5b",
+      "name": "DeepSeek R1 Distill Qwen 1.5B",
+      "short": "DeepSeek R1 1.5B",
+      "role": "Reasoning and step-by-step answers",
+      "quant": "Q4_K_M",
+      "file": "deepseek-r1/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+      "size": 1117321312,
+      "url": "https://huggingface.co/unsloth/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf"
+    }
+  ]
+}
