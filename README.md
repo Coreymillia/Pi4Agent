@@ -20,7 +20,10 @@ expected under `~/AI/models` on the Pi.
 
 | ID | Model | Quant | Size | Purpose |
 |---|---|---|---|---|
-| `qwen-0.5b` | Qwen2.5 0.5B Instruct | Q4_K_M | 469 MiB | Fast general chat (default) |
+| `qwen-0.5b` | Qwen2.5 0.5B Instruct | Q4_K_M | 469 MiB | General chat (default, best quality) |
+| `smollm2-360m` | SmolLM2 360M Instruct | Q4_K_M | 258 MiB | Faster chat, lower quality |
+| `smollm2-135m` | SmolLM2 135M Instruct | Q4_K_M | 101 MiB | Tiny / very fast, very simple replies |
+| `falcon-h1-tiny-90m` | Falcon-H1 Tiny 90M Instruct | Q4_K_M | 56 MiB | Ultra-tiny / experimental (fastest) |
 | `qwen-coder-1.5b` | Qwen2.5 Coder 1.5B Instruct | Q4_K_M | 1.04 GiB | Code |
 | `deepseek-coder-1.3b` | DeepSeek Coder 1.3B Instruct | Q4_K_M | 833 MiB | Code |
 | `deepseek-r1-1.5b` | DeepSeek R1 Distill Qwen 1.5B | Q4_K_M | 1.04 GiB | Reasoning |

@@ -21,6 +21,36 @@
       "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
     },
     {
+      "id": "smollm2-360m",
+      "name": "SmolLM2 360M Instruct",
+      "short": "SmolLM2 360M",
+      "role": "Faster chat (lower quality than Qwen 0.5B)",
+      "quant": "Q4_K_M",
+      "file": "smollm2-360m/smollm2-360m-instruct-q4_k_m.gguf",
+      "size": 270590880,
+      "url": "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf"
+    },
+    {
+      "id": "smollm2-135m",
+      "name": "SmolLM2 135M Instruct",
+      "short": "SmolLM2 135M",
+      "role": "Tiny / very fast (very simple replies)",
+      "quant": "Q4_K_M",
+      "file": "smollm2-135m/smollm2-135m-instruct-q4_k_m.gguf",
+      "size": 105454432,
+      "url": "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+    },
+    {
+      "id": "falcon-h1-tiny-90m",
+      "name": "Falcon-H1 Tiny 90M Instruct",
+      "short": "Falcon Tiny 90M",
+      "role": "Ultra-tiny / experimental (fastest)",
+      "quant": "Q4_K_M",
+      "file": "falcon-h1-tiny-90m/Falcon-H1-Tiny-90M-Instruct-Q4_K_M.gguf",
+      "size": 58600064,
+      "url": "https://huggingface.co/tiiuae/Falcon-H1-Tiny-90M-Instruct-GGUF/resolve/main/Falcon-H1-Tiny-90M-Instruct-Q4_K_M.gguf"
+    },
+    {
       "id": "qwen-coder-1.5b",
       "name": "Qwen2.5 Coder 1.5B Instruct",
       "short": "Qwen Coder 1.5B",
