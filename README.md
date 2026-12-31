@@ -74,8 +74,18 @@ Mote settings live in `data/mote_config.json` (`enabled`, `interval_seconds`,
 `POST /api/mote/think`. Set `PI4AGENT_MOTE=0` to disable the background loop,
 or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
+The thought prompt uses a compact few-shot version of Mote's voice tuned for
+Qwen 0.5B on the Pi 4 (~255 prompt tokens, 100 max output tokens). At 2 CPU
+threads a thought takes about 70s; at 4 threads it is roughly half that.
+
 Weather/wiki content feeds are stubbed as prompt hooks in `app/mote.py` and
 planned next.
+
+> **Power stability:** check `vcgencmd get_throttled`. `0x50005` means the Pi is
+> actively under-voltage/throttling and has been throttled. On this Pi that
+> caused crashes and lost recent files on the SD card. Use a solid 5V 3A supply
+> and short cable; until then `deploy/pi4agent.service` pins the engine to 2
+> threads (`PI4AGENT_THREADS=2`) to reduce peak current.
 
 ## Run the WebUI on the Pi
 

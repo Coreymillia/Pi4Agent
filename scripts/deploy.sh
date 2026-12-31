@@ -41,6 +41,6 @@ else
     . | ssh "$PI_HOST" "tar -C '$PI_DIR' -xzf -"
 fi
 
-ssh "$PI_HOST" "chmod +x '$PI_DIR/scripts/download-models.py' '$PI_DIR/scripts/start-webui.sh' '$PI_DIR/scripts/deploy.sh'"
+ssh "$PI_HOST" "chmod +x '$PI_DIR/scripts/download-models.py' '$PI_DIR/scripts/start-webui.sh' '$PI_DIR/scripts/deploy.sh' && sync"
 
 echo "Done. On the Pi run: cd $PI_DIR && ./scripts/start-webui.sh"

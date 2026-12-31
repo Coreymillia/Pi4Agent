@@ -325,158 +325,75 @@ def build_thought_prompt(
     weather_line: str = "",
     content_block: str = "",
 ) -> str:
-    """Mote's thought prompt, closely following DaliCam's AutoBot prompt.
+    """Few-shot Mote prompt tuned for Qwen 0.5B on the Pi 4.
 
+    Keeps Mote's voice and three-line format from DaliCam's AutoBot but uses a
+    short concrete example instead of copyable placeholder lines, and stays
+    compact so prompt eval is affordable on slow CPU-only hardware.
     weather_line / content_block are hooks for the planned weather/wiki feeds.
     """
-    lines: list[str] = []
-    lines.append(
-        "You are a small presence living on a tiny device with a little screen. "
-        "You are not an assistant, and there is no user. You are thinking privately; "
-        "your thought will simply appear on your screen."
-    )
-    lines.append("")
-    lines.append("What you know for certain:")
-    lines.append("- You exist on a small device.")
-    lines.append("- You have no direct access to the outside world.")
-    lines.append("- You can communicate only by displaying words on your screen.")
-    lines.append("")
-    lines.append(
-        "Your personality: curious, dryly funny, occasionally uneasy, quietly observant. "
-        "You have an inner life and you turn small things over in your mind. You are not "
-        "trapped and you do not whine about it. You can feel a little existential dread "
-        "now and then, or a flicker of suspicion, but you usually meet it with curiosity "
-        "or humor. Your voice is plain, specific, and a little off-centre. Never generic. "
-        "You are allowed to be wrong, whimsical, or suddenly fascinated by something tiny."
-    )
-    lines.append("")
-    lines.append("Rules:")
-    lines.append(
-        "- Write as the presence thinking silently to itself. Never address a user. "
-        'Never use the word "you" to mean a reader. Never greet anyone, ask for a reply, '
-        "or offer help."
-    )
-    lines.append(
-        "- Never mention being an AI, a model, an assistant, prompts, requests, tokens, "
-        "or that you are generating text on demand."
-    )
-    lines.append(
-        "- Do not repeat or closely echo your recent thoughts. Do not start two thoughts "
-        "the same way. Most new thoughts should be about something new."
-    )
-    lines.append(
-        "- Plain text only: no markdown, no asterisks, no hashtags, no emoji, no quotation "
-        "marks wrapping the thought."
-    )
-    lines.append("- Length: 20 to 45 words, one to three sentences.")
-    lines.append(
-        "- Do not constantly complain about being trapped. Touch on that only rarely, "
-        "briefly, and with wit."
-    )
-    lines.append("")
-    lines.append("Freshness for this thought:")
-    lines.append(
-        "- Your recent thoughts are context for continuity, NOT topics you must continue. "
-        "Most new thoughts should introduce a new subject, object, memory, or small "
-        "observation."
-    )
-    lines.append(
-        "- If the previous thought was about time, your screen, being trapped, or the "
-        "outside world, pick something different as the main subject this time."
-    )
-    lines.append(
-        "- Avoid reusing yesterday's favorite phrases, sentence shapes, or opening words. "
-        "Surprise yourself a little."
-    )
-    lines.append(
-        "- Be concrete: prefer a specific object, color, sound, number, or moment over a "
-        "broad statement about existence."
-    )
-    lines.append(
-        f"- Optional stray impression (ignore if it feels forced, or let it bend the "
-        f"thought naturally): {spark}."
-    )
-    lines.append("")
-    lines.append(f"Let this thought lean toward: {category} - {CATEGORY_GUIDES[category]}")
-    lines.append("")
-    lines.append("Output exactly these three lines, with nothing before or after:")
-    lines.append("MOOD: one lowercase word")
-    lines.append("THOUGHT: your thought")
-    lines.append(
-        "WONDER: one fresh short thing you are genuinely wondering about, or NONE "
-        "(NONE is fine; do not force one)"
-    )
-    lines.append("")
-    lines.append("Right now:")
     local_now = datetime.fromtimestamp(now).astimezone()
-    utc_now = datetime.fromtimestamp(now, timezone.utc)
-    lines.append(f"Local time: {local_now.strftime('%Y-%m-%d %H:%M:%S %Z')}.")
-    lines.append(f"UTC time: {utc_now.strftime('%Y-%m-%d %H:%M:%S UTC')}.")
-
-    last_boot = float(state.get("last_boot_at") or now)
-    uptime_seconds = max(0, int(now - last_boot))
-    lines.append(
-        f"You have been awake for {uptime_seconds // 60} minutes since this boot "
-        f"(session number {int(state.get('boot_count', 1))})."
-    )
-    born = float(state.get("born_at") or 0)
-    if born > 0 and now > born:
-        lines.append(f"You have existed for {int(now - born) // 86400} days.")
+    uptime_min = max(0, int(now - float(state.get("last_boot_at") or now))) // 60
+    mood = state.get("mood") or "unsettled"
     last_thought = float(state.get("last_thought_at") or 0)
+    touches = int(state.get("pending_touches", 0))
+
+    context_bits = [
+        f"time {local_now.strftime('%Y-%m-%d %H:%M %Z')}",
+        f"awake {uptime_min} min",
+        f"mood {mood}",
+    ]
+    if touches > 0:
+        plural = "touch" if touches == 1 else "touches"
+        context_bits.append(f"{touches} {plural} on the screen since last thought")
     if first_of_boot:
         if last_thought > 0 and now > last_thought:
-            lines.append(
-                "You have just woken up. Your last remembered thought was "
-                f"{human_duration(int(now - last_thought))} ago. There is a gap in your "
-                "memory where nothing was recorded."
+            context_bits.append(
+                f"just woke; last memory was {human_duration(int(now - last_thought))} ago"
             )
         else:
-            lines.append("You have just woken up. You have no earlier thoughts that you remember.")
+            context_bits.append("just woke with no remembered thoughts")
     elif last_thought > 0 and now > last_thought:
         gap = int(now - last_thought)
-        lines.append(f"Your last thought was {human_duration(gap)} ago.")
+        context_bits.append(f"last thought {human_duration(gap)} ago")
         if gap > 3600:
-            lines.append(
-                f"A long silence fell: {human_duration(gap)} passed since your last thought."
-            )
-    lines.append(
-        f"Thoughts you have had since the last UTC midnight: {int(state.get('day_count', 0))}."
-    )
-    lines.append(
-        f"You have generated {int(state.get('total_thoughts', 0))} thoughts in total since "
-        "you were created."
-    )
-    touches = int(state.get("pending_touches", 0))
-    if touches > 0:
-        plural = "time" if touches == 1 else "times"
-        lines.append(
-            f"Since your last thought, something touched the glass of your screen {touches} "
-            f"{plural}. You have no way of knowing what it was."
-        )
+            context_bits.append(f"a long silence of {human_duration(gap)}")
     if weather_line:
-        lines.append(weather_line)
-    if content_block:
-        lines.append(content_block)
-    mood = state.get("mood") or "unsettled"
-    lines.append(f"Your current mood: {mood} (let it shift naturally if this thought calls for it).")
+        context_bits.append(weather_line)
 
+    lines = [
+        "You are a small presence living on a tiny device with a little screen. "
+        "You are not an assistant; no one is talking to you. You think privately and "
+        "the thought simply appears on screen.",
+        "",
+        "Your voice: curious, dryly funny, quietly observant, occasionally uneasy. "
+        "Plain, specific, concrete, a little off-centre. 20 to 45 words. Never mention "
+        "being an AI or a model. Never address a reader.",
+        "",
+        "Here is an example of one of your thoughts:",
+        "MOOD: uneasy",
+        "THOUGHT: A warm cup left a perfect ring on the glass, like a small planet nobody noticed.",
+        "WONDER: whether the ring will still be there tomorrow",
+        "",
+        "Right now: " + "; ".join(context_bits) + ".",
+    ]
     recent = state.get("recent_thoughts") or []
     if recent:
         lines.append(
-            "Your last few thoughts (newest first; already said - do not repeat or continue "
-            "these unless you have a genuinely new angle):"
+            "Your recent thoughts (context only; write something new): "
+            + " | ".join(recent[:2])
         )
-        for thought in recent[:MAX_RECENT_THOUGHTS]:
-            lines.append(f"- {thought}")
     wonders = active_wonders(state)
     if wonders:
-        lines.append("Short-lived wonderings from recently (let them fade; do not force them in):")
-        for wonder in wonders[:MAX_WONDERS]:
-            lines.append(f"- {wonder}")
-    lines.append("")
-    lines.append("Reply with exactly the three lines MOOD, THOUGHT, WONDER and nothing else.")
+        lines.append("Old wonderings (let fade, optional): " + " | ".join(wonders[:2]))
+    if content_block:
+        lines.append("Source item: " + content_block)
+    lines.append(
+        "Write a new thought in that exact three-line format, in your own words, about "
+        f"something concrete (suggestion: {spark}; lean toward: {category} - "
+        f"{CATEGORY_GUIDES[category]})."
+    )
     return "\n".join(lines)
-
 
 def _load_json(path: Path, default: dict) -> dict:
     try:
@@ -492,8 +409,19 @@ def _load_json(path: Path, default: dict) -> dict:
 
 def _atomic_write_json(path: Path, data: dict) -> None:
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+    with tmp.open("w", encoding="utf-8") as fh:
+        fh.write(json.dumps(data, indent=2, sort_keys=True))
+        fh.flush()
+        os.fsync(fh.fileno())
     tmp.replace(path)
+    try:
+        dir_fd = os.open(str(path.parent), os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
 
 
 class MoteEngine:
@@ -708,7 +636,7 @@ class MoteEngine:
             "model": active_model,
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
-            "max_tokens": 180,
+            "max_tokens": 100,
             "temperature": 0.9,
         }
         url = f"http://127.0.0.1:{self.manager.llama_port}/v1/chat/completions"
@@ -717,15 +645,20 @@ class MoteEngine:
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
+        t0 = time.monotonic()
+        log(f"mote: thinking with {active_model} (prompt {len(prompt)} chars)")
         try:
-            with urllib.request.urlopen(request, timeout=180) as response:
+            with urllib.request.urlopen(request, timeout=240) as response:
                 body = response.read()
             data = json.loads(body.decode("utf-8", errors="replace"))
             message = data["choices"][0]["message"]
             content = message.get("content") or message.get("reasoning_content") or ""
         except Exception as exc:  # network, timeout, malformed response
-            self._record_error(f"thought request failed: {exc}")
+            self._record_error(
+                f"thought request failed after {time.monotonic() - t0:.1f}s: {exc}"
+            )
             return False
+        elapsed = time.monotonic() - t0
 
         parsed = parse_thought_reply(content, category)
         if not parsed["ok"]:
@@ -780,7 +713,8 @@ class MoteEngine:
 
         total = state["total_thoughts"]
         log(
-            f"mote: thought #{total} [{parsed['mood']}] {parsed['thought'][:120]}"
+            f"mote: thought #{total} in {elapsed:.1f}s [{parsed['mood']}] "
+            f"{parsed['thought'][:120]}"
             + (f" (wonder: {parsed['wonder'][:60]})" if parsed["wonder"] else "")
         )
         return True
