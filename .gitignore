@@ -5,6 +5,7 @@ models/
 
 # Runtime state and logs
 logs/
+data/
 *.log
 
 # Python

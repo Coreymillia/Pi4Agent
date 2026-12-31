@@ -31,6 +31,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+try:
+    from mote import MoteEngine
+except ImportError:  # when imported as app.server from the repo root
+    from .mote import MoteEngine
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO_ROOT / "app" / "static"
 MANIFEST_PATH = REPO_ROOT / "models.json"
@@ -130,6 +135,8 @@ class ModelManager:
         self._error: str | None = None
         self._started_at: str | None = None
         self._switch_seconds: float | None = None
+        self.inference_lock = threading.Lock()
+        self.mote = None
 
     # ---- model paths / inspection -------------------------------------
 
@@ -472,12 +479,21 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if path == "/api/mote/state":
+            mote = self.manager.mote
+            if mote is None:
+                self._send_json(503, {"error": "Mote is not available"})
+                return
+            self._send_json(200, mote.get_payload())
+            return
 
         self._serve_static(path)
 
     def _serve_static(self, path: str) -> None:
         if path in ("/", ""):
             rel = "index.html"
+        elif path in ("/mote", "/mote/"):
+            rel = "mote.html"
         else:
             rel = path.lstrip("/")
 
@@ -526,6 +542,12 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_select()
         elif path == "/api/chat":
             self._handle_chat()
+        elif path == "/api/mote/touch":
+            self._handle_mote_touch()
+        elif path == "/api/mote/config":
+            self._handle_mote_config()
+        elif path == "/api/mote/think":
+            self._handle_mote_think()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -549,6 +571,53 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             return
 
         self._send_json(200, {"ok": True, "status": status})
+
+    def _handle_mote_touch(self) -> None:
+        mote = self.manager.mote
+        if mote is None:
+            self._send_json(503, {"error": "Mote is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        try:
+            count = int(body.get("count", 1))
+        except (TypeError, ValueError):
+            count = 1
+        self._send_json(200, mote.touch(count))
+
+    def _handle_mote_config(self) -> None:
+        mote = self.manager.mote
+        if mote is None:
+            self._send_json(503, {"error": "Mote is not available"})
+            return
+        try:
+            body = self._read_json()
+            payload = mote.update_config(body)
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        self._send_json(200, payload)
+
+    def _handle_mote_think(self) -> None:
+        mote = self.manager.mote
+        if mote is None:
+            self._send_json(503, {"error": "Mote is not available"})
+            return
+        status = self.manager.status()
+        if not status["ready"]:
+            detail = status["error"] or (
+                "model is loading" if status["starting"] else "no model is ready"
+            )
+            self._send_json(503, {"error": detail})
+            return
+        ok, reason = mote.trigger_now()
+        if not ok:
+            self._send_json(409, {"error": reason, "state": mote.get_payload()})
+            return
+        self._send_json(200, {"ok": True, "queued": True})
 
     def _handle_chat(self) -> None:
         try:
@@ -603,6 +672,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             "temperature": temperature,
         }
 
+        self.manager.inference_lock.acquire()
         conn = http.client.HTTPConnection(
             "127.0.0.1", self.manager.llama_port, timeout=600
         )
@@ -663,6 +733,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._send_json(502, {"error": f"could not reach llama-server: {exc}"})
         finally:
             conn.close()
+            self.manager.inference_lock.release()
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -682,6 +753,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     manifest = load_manifest()
     manager = ModelManager(manifest, args)
+    mote = MoteEngine(manager)
+    manager.mote = mote
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True
@@ -709,12 +782,20 @@ def main(argv: list[str] | None = None) -> int:
     starter = threading.Thread(target=manager.auto_start, name="model-autostart", daemon=True)
     starter.start()
 
+    mote_enabled = os.environ.get("PI4AGENT_MOTE", "1").lower() not in ("0", "false", "no", "off")
+    if mote_enabled:
+        mote.start()
+        log("  mote: autonomous presence enabled (open /mote)")
+    else:
+        log("  mote: disabled via PI4AGENT_MOTE")
+
     try:
         httpd.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
         log("shutting down")
     finally:
         httpd.server_close()
+        mote.stop()
         manager.stop()
     return 0
 

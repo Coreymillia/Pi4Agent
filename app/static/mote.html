@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05070b">
+  <title>Mote</title>
+  <link rel="stylesheet" href="/mote.css">
+</head>
+<body>
+  <main id="stage" class="stage" aria-live="polite">
+    <div class="bg-stars" aria-hidden="true"></div>
+
+    <div class="scene" id="scene">
+      <div class="mote-wrap" aria-hidden="true">
+        <div class="glow" id="glow"></div>
+        <div class="mote" id="mote">
+          <div class="eye left"></div>
+          <div class="eye right"></div>
+        </div>
+      </div>
+      <div class="thought-area">
+        <div id="thought" class="thought"></div>
+        <div id="wonder-line" class="wonder-line hidden"></div>
+      </div>
+    </div>
+
+    <div id="sleep-layer" class="sleep-layer hidden" aria-hidden="true">
+      <div class="sleep-dot"></div>
+    </div>
+
+    <div class="corner-controls">
+      <button id="fullscreen-btn" class="corner-btn" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+      <button id="talk-btn" class="corner-btn" type="button" title="Talk to Mote">Talk</button>
+      <button id="settings-btn" class="corner-btn" type="button" title="Settings" aria-label="Settings">⚙</button>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+  </main>
+
+  <div id="chat-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Talk to Mote">
+    <div class="panel chat-panel">
+      <div class="panel-head">
+        <span>Talk to Mote</span>
+        <button id="chat-close" class="close-btn" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="chat-messages" class="chat-messages"></div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <input id="chat-input" type="text" placeholder="Say something…" maxlength="500">
+        <button id="chat-send" class="action-btn" type="submit">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="settings-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Mote settings">
+    <div class="panel settings-panel">
+      <div class="panel-head">
+        <span>Mote settings</span>
+        <button id="settings-close" class="close-btn" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="settings-body">
+        <label class="row">
+          <span>Autonomous thoughts</span>
+          <input id="cfg-enabled" type="checkbox">
+        </label>
+        <label class="row">
+          <span>Thought interval</span>
+          <select id="cfg-interval">
+            <option value="30">30 seconds</option>
+            <option value="60">60 seconds</option>
+            <option value="90">90 seconds</option>
+            <option value="120">2 minutes</option>
+            <option value="300">5 minutes</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Sleep schedule</span>
+          <input id="cfg-sleep-enabled" type="checkbox">
+        </label>
+        <div class="row time-row">
+          <label>
+            <span>Sleep at</span>
+            <input id="cfg-sleep-start" type="time" value="23:00">
+          </label>
+          <label>
+            <span>Wake at</span>
+            <input id="cfg-sleep-end" type="time" value="07:00">
+          </label>
+        </div>
+        <p class="hint">During sleep the screen goes dark and thoughts pause. Touches are still counted.</p>
+        <div id="settings-meta" class="settings-meta"></div>
+        <div class="settings-actions">
+          <button id="save-settings" class="action-btn" type="button">Save</button>
+          <button id="think-now" class="action-btn secondary" type="button">Think now</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/mote.js"></script>
+</body>
+</html>

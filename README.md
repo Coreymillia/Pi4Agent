@@ -47,6 +47,36 @@ models from the UI restarts `llama-server` with the new GGUF.
 - Python 3 (present on Debian/Raspberry Pi OS) and `curl`.
 - Models downloaded with `scripts/download-models.py`.
 
+## Mote (autonomous presence) — `/mote`
+
+V1 of the art-piece mode, adapted from DaliCam's AutoBot to run on the local
+model instead of Groq:
+
+- Open `http://<pi-ip>:8000/mote` (or click **Mote** in the chat header).
+- A small presence thinks privately on a loop (`MOOD / THOUGHT / WONDER`), keeps
+  mood, recent thoughts, wonderings, thought count, birth/boot time and pending
+  touches in `data/mote_state.json`, and replays its last 12 thoughts while
+  waiting for the next one.
+- **Tap/click the glass** to count touches; the next thought can notice them.
+- **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black
+  screen. Defaults are 23:00–07:00 but sleep is **off** until enabled. Touches
+  still count while sleeping.
+- **Talk** opens a detached in-character chat overlay using the existing
+  `/api/chat` endpoint and model switcher.
+- **⛶** or `F` toggles fullscreen; `Esc` closes overlays. Designed to fit the
+  3.5" 480×320 touch screen as well as HDMI.
+- Uses whichever model is currently active (Qwen 0.5B default). Thought
+temperature/token budget are tuned for the Pi (`max_tokens=180`).
+
+Mote settings live in `data/mote_config.json` (`enabled`, `interval_seconds`,
+`sleep_enabled`, `sleep_start`, `sleep_end`). API:
+`GET /api/mote/state`, `POST /api/mote/touch`, `POST /api/mote/config`,
+`POST /api/mote/think`. Set `PI4AGENT_MOTE=0` to disable the background loop,
+or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
+
+Weather/wiki content feeds are stubbed as prompt hooks in `app/mote.py` and
+planned next.
+
 ## Run the WebUI on the Pi
 
 ```bash
@@ -98,6 +128,10 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/status` | Engine state, active model, load time, log-derived error |
 | `POST` | `/api/models/select` | `{"id": "qwen-0.5b"}` — load a model |
 | `POST` | `/api/chat` | `{"messages": [...], "stream": true, ...}` — proxy to llama-server |
+| `GET` | `/api/mote/state` | Mote state, config, sleeping/ready flags, history |
+| `POST` | `/api/mote/touch` | Count a touch on the glass |
+| `POST` | `/api/mote/config` | Update Mote interval / pause / sleep schedule |
+| `POST` | `/api/mote/think` | Ask Mote to think now (when awake and ready) |
 
 ## Project layout
 
@@ -105,7 +139,8 @@ Or run the engine directly and use any OpenAI-compatible client:
 Pi4Agent/
 ├── app/
 │   ├── server.py          # stdlib HTTP server + llama-server supervisor
-│   └── static/            # index.html, style.css, app.js
+│   ├── mote.py            # Mote presence engine (prompt, state, loop, sleep)
+│   └── static/            # chat UI + mote.html/mote.css/mote.js
 ├── scripts/
 │   ├── download-models.py # model fetcher/verifier
 │   ├── start-webui.sh     # start the app on the Pi

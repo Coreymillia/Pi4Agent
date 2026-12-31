@@ -18,6 +18,7 @@ if ssh "$PI_HOST" "command -v rsync >/dev/null 2>&1"; then
   rsync -az --delete \
     --exclude '.git' \
     --exclude 'logs' \
+    --exclude 'data' \
     --exclude '__pycache__' \
     --exclude '*.pyc' \
     --exclude 'models' \
@@ -30,6 +31,7 @@ else
   tar -C "$ROOT" -czf - \
     --exclude '.git' \
     --exclude 'logs' \
+    --exclude 'data' \
     --exclude '__pycache__' \
     --exclude '*.pyc' \
     --exclude 'models' \
