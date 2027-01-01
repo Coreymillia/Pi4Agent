@@ -62,6 +62,7 @@ def _load_guest_cidrs() -> tuple:
 
 
 GUEST_CIDRS = _load_guest_cidrs()
+GUEST_GATEWAY = os.environ.get("PI4AGENT_GUEST_GATEWAY", "10.42.0.1")
 
 
 def log(message: str) -> None:
@@ -497,7 +498,27 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             return ""
         return value
 
+    def _portal_redirect(self) -> None:
+        port = getattr(self.manager, "port", 8000)
+        location = f"http://{GUEST_GATEWAY}:{port}/guest"
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        if getattr(self.server, "portal_only", False):
+            self._portal_redirect()
+            return
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self) -> None:  # noqa: N802
+        if getattr(self.server, "portal_only", False):
+            self._portal_redirect()
+            return
         path = urlsplit(self.path).path
         guest_client = self._is_guest_client()
         if guest_client:
@@ -999,6 +1020,9 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         )
 
     def do_POST(self) -> None:  # noqa: N802
+        if getattr(self.server, "portal_only", False):
+            self._portal_redirect()
+            return
         path = urlsplit(self.path).path
         guest_client = self._is_guest_client()
         if guest_client and path.startswith("/api/") and not (
@@ -1288,6 +1312,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--threads", type=int, help="CPU threads for llama-server")
     parser.add_argument("--ctx-size", type=int, help="context size for llama-server")
     parser.add_argument("--model", help="model id to auto-start")
+    parser.add_argument(
+        "--portal-port",
+        type=int,
+        help="captive portal redirect port (default 80; 0 disables)",
+    )
     return parser.parse_args(argv)
 
 
@@ -1311,6 +1340,25 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     httpd = Server((manager.host, manager.port), handler_cls)
+    portal_port = (
+        args.portal_port
+        if args.portal_port is not None
+        else env_int("PI4AGENT_PORTAL_PORT", 80)
+    )
+    portal_httpd = None
+    if portal_port and portal_port != manager.port:
+        try:
+            portal_httpd = Server(("0.0.0.0", portal_port), handler_cls)
+            portal_httpd.portal_only = True
+            threading.Thread(
+                target=portal_httpd.serve_forever,
+                name="portal-http",
+                daemon=True,
+                kwargs={"poll_interval": 0.5},
+            ).start()
+        except OSError as exc:
+            log(f"  captive portal port {portal_port} unavailable: {exc}")
+            portal_httpd = None
 
     def _shutdown(*_args):
         raise KeyboardInterrupt
@@ -1322,6 +1370,11 @@ def main(argv: list[str] | None = None) -> int:
     log(f"  models dir: {manager.models_dir}")
     log(f"  llama-server: {manager.llama_bin} (port {manager.llama_port})")
     log(f"  threads={manager.threads} ctx={manager.ctx_size}")
+    if portal_httpd is not None:
+        log(
+            f"  captive portal: port {portal_port} -> "
+            f"http://{GUEST_GATEWAY}:{manager.port}/guest"
+        )
 
     starter = threading.Thread(target=manager.auto_start, name="model-autostart", daemon=True)
     starter.start()
@@ -1338,6 +1391,9 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         log("shutting down")
     finally:
+        if portal_httpd is not None:
+            portal_httpd.shutdown()
+            portal_httpd.server_close()
         httpd.server_close()
         mote.stop()
         manager.stop()

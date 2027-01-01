@@ -23,6 +23,22 @@ run_nmcli() {
   fi
 }
 
+write_captive_dns() {
+  local dir=/etc/NetworkManager/dnsmasq-shared.d
+  local file="$dir/pi4agent-captive.conf"
+  local gateway="${GUEST_GATEWAY:-10.42.0.1}"
+  if [ -n "$SUDO" ]; then
+    $SUDO mkdir -p "$dir"
+    printf '# Pi4Agent captive portal: resolve all names to the AP gateway\naddress=/#/%s\n' \
+      "$gateway" | $SUDO tee "$file" >/dev/null
+  else
+    mkdir -p "$dir"
+    printf '# Pi4Agent captive portal: resolve all names to the AP gateway\naddress=/#/%s\n' \
+      "$gateway" >"$file"
+  fi
+  echo "Wrote captive DNS config: $file"
+}
+
 case "$ACTION" in
   status)
     echo "--- connection ---"
@@ -39,7 +55,15 @@ case "$ACTION" in
   up)
     run_nmcli connection up "$CONN" 2>&1
     ;;
+  captive)
+    write_captive_dns
+    run_nmcli connection down "$CONN" 2>/dev/null || true
+    sleep 1
+    run_nmcli connection up "$CONN"
+    echo "Captive portal DNS active (wildcard -> ${GUEST_GATEWAY:-10.42.0.1})"
+    ;;
   recreate)
+    write_captive_dns
     root=()
     [ -n "$SUDO" ] && root=($SUDO)
     "${root[@]}" nmcli connection delete "$CONN" 2>/dev/null || true
@@ -51,7 +75,7 @@ case "$ACTION" in
     "${root[@]}" nmcli connection up "$CONN"
     ;;
   *)
-    echo "Usage: sudo $0 status|up|down|recreate" >&2
+    echo "Usage: sudo $0 status|up|down|recreate|captive" >&2
     exit 2
     ;;
 esac

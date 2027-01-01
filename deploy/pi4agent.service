@@ -14,6 +14,9 @@ Restart=on-failure
 RestartSec=5
 Environment=PI4AGENT_HOST=0.0.0.0
 Environment=PI4AGENT_PORT=8000
+# Allow binding the captive portal redirect listener on port 80.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 
 [Install]
 WantedBy=multi-user.target
