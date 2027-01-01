@@ -40,6 +40,7 @@ Usage: mote [options]
   --close-hdmi          Close the HDMI Mote window
   --screensaver         Launch using the screensaver profile
   --close-screensaver   Close the screensaver window
+  --close-profile NAME  Close a specific profile window
   --profile NAME        Chromium profile name
   --wait N              Wait up to N seconds for the server
   --windowed            Launch windowed instead of kiosk/fullscreen
@@ -56,6 +57,11 @@ while [ $# -gt 0 ]; do
     --close-hdmi) PROFILE_NAME="hdmi"; ACTION="close" ;;
     --screensaver) PROFILE_NAME="screensaver"; TARGET_HDMI=1 ;;
     --close-screensaver) PROFILE_NAME="screensaver"; ACTION="close" ;;
+    --close-profile)
+      PROFILE_NAME="${2:?--close-profile needs a name}"
+      ACTION="close"
+      shift
+      ;;
     --profile)
       PROFILE_NAME="${2:?--profile needs a name}"
       shift

@@ -74,11 +74,15 @@ model instead of Groq:
 - **Tap/click the glass** to count touches; the next thought can notice them.
 - **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black
   screen. Defaults are **01:00–10:00 (MST)**, enabled by default; both the toggle
-  and times are editable in settings. Touches still count while sleeping.
+  and times are editable in settings. Sleep/Wake times are dropdowns in
+  30-minute increments. Touches still count while sleeping.
 - **Talk** opens a detached in-character chat overlay using the existing
   `/api/chat` endpoint and model switcher; Talk turns are archived too.
-- **⛶** or `F` toggles fullscreen; `Esc` closes overlays. Designed to fit the
-  3.5" 480×320 touch screen as well as HDMI.
+- **Exit / Restart:** corner **Exit** button or `Esc` (when no overlay is open)
+  closes the current Mote window to the desktop. Settings also has **Restart
+  Mote** (reloads the UI) and **Exit to desktop**.
+- **⛶** or `F` toggles fullscreen; `Esc` closes overlays first. Designed to fit
+  the 3.5" 480×320 touch screen as well as HDMI.
 - **3.5" screen ignore:** settings → Display → **Use 3.5" screen** disables the
   3.5" Mote without rebooting (useful if the HAT is disconnected).
 - Uses whichever model is currently active (Qwen 0.5B default). Prompt
@@ -224,6 +228,7 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/mote/messages?before_id=&limit=&kind=` | Paginated message archive (newest first) |
 | `GET` | `/api/mote/messages/random?exclude_id=` | Random archived thought for replay |
 | `POST` | `/api/mote/chatlog` | Append a Mote Talk message (`role`, `content`) to archive |
+| `POST` | `/api/mote/close-window` | Close a Mote window by profile (`main`/`hdmi`/`screensaver`) |
 
 ## Project layout
 

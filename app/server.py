@@ -592,6 +592,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_mote_think()
         elif path == "/api/mote/chatlog":
             self._handle_mote_chatlog()
+        elif path == "/api/mote/close-window":
+            self._handle_mote_close_window()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -644,6 +646,37 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": str(exc)})
             return
         self._send_json(200, payload)
+
+    def _handle_mote_close_window(self) -> None:
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        profile = body.get("profile") or "main"
+        if not isinstance(profile, str) or not (1 <= len(profile) <= 32):
+            self._send_json(400, {"error": "invalid profile"})
+            return
+        if not all(ch.isalnum() or ch in "_-" for ch in profile):
+            self._send_json(400, {"error": "invalid profile"})
+            return
+        launcher = REPO_ROOT / "mote"
+        env = os.environ.copy()
+        if not env.get("HOME"):
+            env["HOME"] = str(Path.home())
+        try:
+            subprocess.Popen(
+                [str(launcher), "--close-profile", profile],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            self._send_json(500, {"error": str(exc)})
+            return
+        self._send_json(200, {"ok": True, "profile": profile})
 
     def _handle_mote_chatlog(self) -> None:
         mote = self.manager.mote

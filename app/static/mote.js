@@ -50,6 +50,9 @@
     settingsMeta: $("settings-meta"),
     saveSettings: $("save-settings"),
     thinkNow: $("think-now"),
+    exitBtn: $("exit-btn"),
+    restartMote: $("restart-mote"),
+    exitMote: $("exit-mote"),
   };
 
   const MOOD_PALETTE = {
@@ -425,6 +428,44 @@
 
   // ---- settings -------------------------------------------------------
 
+  function formatTime12(hour, minute) {
+    const suffix = hour >= 12 ? "PM" : "AM";
+    let h = hour % 12;
+    if (h === 0) h = 12;
+    return `${h}:${String(minute).padStart(2, "0")} ${suffix}`;
+  }
+
+  function populateTimeOptions(select) {
+    if (select.options.length) return;
+    for (let minutes = 0; minutes < 24 * 60; minutes += 30) {
+      const hour = Math.floor(minutes / 60);
+      const minute = minutes % 60;
+      const value = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = formatTime12(hour, minute);
+      select.appendChild(opt);
+    }
+  }
+
+  function ensureTimeOption(select, value) {
+    populateTimeOptions(select);
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || ""));
+    const normalized = match
+      ? `${String(Number(match[1])).padStart(2, "0")}:${match[2]}`
+      : String(value || "");
+    if (
+      normalized &&
+      !Array.from(select.options).some((opt) => opt.value === normalized)
+    ) {
+      const opt = document.createElement("option");
+      opt.value = normalized;
+      opt.textContent = normalized;
+      select.appendChild(opt);
+    }
+    if (normalized) select.value = normalized;
+  }
+
   function ensureIntervalOption(value) {
     const existing = Array.from(els.cfgInterval.options).some(
       (opt) => Number(opt.value) === value
@@ -485,8 +526,8 @@
     const config = motePayload.config || {};
     els.cfgEnabled.checked = config.enabled !== false;
     els.cfgSleepEnabled.checked = Boolean(config.sleep_enabled);
-    els.cfgSleepStart.value = config.sleep_start || "01:00";
-    els.cfgSleepEnd.value = config.sleep_end || "10:00";
+    ensureTimeOption(els.cfgSleepStart, config.sleep_start || "01:00");
+    ensureTimeOption(els.cfgSleepEnd, config.sleep_end || "10:00");
     els.cfgScreensaverEnabled.checked = config.screensaver_enabled !== false;
     els.cfgScreensaverMinutes.value = String(Number(config.screensaver_minutes) || 10);
     els.cfgDeviceScreen.checked = config.device_screen_enabled !== false;
@@ -846,6 +887,36 @@
     loadReaderPage(null);
   }
 
+  // ---- exit / restart --------------------------------------------------
+
+  function currentProfile() {
+    return new URLSearchParams(location.search).get("profile") || "main";
+  }
+
+  async function exitMote() {
+    toast("Exiting Mote…");
+    try {
+      await fetch("/api/mote/close-window", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: currentProfile() }),
+      });
+    } catch (_) {
+      /* server close is best-effort */
+    }
+    setTimeout(() => {
+      try {
+        window.close();
+      } catch (_) {
+        /* ignore */
+      }
+    }, 500);
+  }
+
+  function restartMote() {
+    window.location.reload();
+  }
+
   // ---- overlays / fullscreen ------------------------------------------
 
   function closeOverlays() {
@@ -891,6 +962,9 @@
     els.talkBtn.addEventListener("click", openChat);
     els.settingsBtn.addEventListener("click", openSettings);
     els.fullscreenBtn.addEventListener("click", toggleFullscreen);
+    els.exitBtn.addEventListener("click", exitMote);
+    els.restartMote.addEventListener("click", restartMote);
+    els.exitMote.addEventListener("click", exitMote);
 
     els.chatClose.addEventListener("click", () => els.chatOverlay.classList.add("hidden"));
     els.settingsClose.addEventListener("click", () =>
@@ -917,7 +991,15 @@
       const tag = (event.target && event.target.tagName) || "";
       const typingInInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
       if (event.key === "Escape") {
-        closeOverlays();
+        if (
+          els.chatOverlay.classList.contains("hidden") &&
+          els.settingsOverlay.classList.contains("hidden") &&
+          els.readerOverlay.classList.contains("hidden")
+        ) {
+          exitMote();
+        } else {
+          closeOverlays();
+        }
         return;
       }
       if (
@@ -934,6 +1016,8 @@
 
   function init() {
     applyMood("unsettled");
+    populateTimeOptions(els.cfgSleepStart);
+    populateTimeOptions(els.cfgSleepEnd);
     bindEvents();
     pollMote();
   }

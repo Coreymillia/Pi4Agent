@@ -126,6 +126,21 @@ Desktop icon fix:
   throttled=0x0.
 - User action: enter latitude/longitude in Mote settings to activate weather.
 
+### Day 3 follow-up — exit/restart/sleep UI
+
+- Old Mote windows were still showing pre-Phase-3 HTML/JS (hence no new
+  settings). Cache-busted `mote.css?v=4` / `mote.js?v=4` and relaunched main +
+  HDMI Mote windows.
+- Added corner **Exit** button, `Esc` exits current Mote window to desktop when
+  no overlay is open (overlays close first). Added `POST /api/mote/close-window`
+  and `mote --close-profile NAME`.
+- Settings now has **Restart Mote** (page reload) and **Exit to desktop** buttons.
+- Sleep/Wake times are 30-minute dropdown selects (preserve legacy off-grid
+  values); user turned `sleep_enabled` off for late-night testing, times kept at
+  01:00–10:00.
+- Re-verified: both screens display new Exit button, settings panel shows sleep
+  selects, close-window API closes only HDMI profile, main remains.
+
 ---
 
 # Resume Notes — morning session

@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css">
+  <link rel="stylesheet" href="/mote.css?v=4">
 </head>
 <body>
   <main id="stage" class="stage" aria-live="polite">
@@ -44,6 +44,7 @@
       <button id="fullscreen-btn" class="corner-btn" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button>
       <button id="talk-btn" class="corner-btn" type="button" title="Talk to Mote">Talk</button>
       <button id="settings-btn" class="corner-btn" type="button" title="Settings" aria-label="Settings">⚙</button>
+      <button id="exit-btn" class="corner-btn" type="button" title="Exit to desktop (Esc)">Exit</button>
     </div>
 
     <div id="toast" class="toast hidden" role="status"></div>
@@ -91,11 +92,11 @@
         <div class="row time-row">
           <label>
             <span>Sleep at</span>
-            <input id="cfg-sleep-start" type="time" value="23:00">
+            <select id="cfg-sleep-start"></select>
           </label>
           <label>
             <span>Wake at</span>
-            <input id="cfg-sleep-end" type="time" value="07:00">
+            <select id="cfg-sleep-end"></select>
           </label>
         </div>
         <p class="hint">During sleep the screen goes dark and thoughts pause. Touches are still counted.</p>
@@ -165,6 +166,10 @@
           <button id="save-settings" class="action-btn" type="button">Save</button>
           <button id="think-now" class="action-btn secondary" type="button">Think now</button>
         </div>
+        <div class="settings-actions">
+          <button id="restart-mote" class="action-btn secondary" type="button">Restart Mote</button>
+          <button id="exit-mote" class="action-btn secondary" type="button">Exit to desktop</button>
+        </div>
       </div>
     </div>
   </div>
@@ -183,6 +188,6 @@
     </div>
   </div>
 
-  <script src="/mote.js"></script>
+  <script src="/mote.js?v=4"></script>
 </body>
 </html>
