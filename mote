@@ -143,8 +143,23 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 fi
 
+EFFECTIVE_URL="$URL"
+if [ "$PROFILE_NAME" != "main" ]; then
+  case "$EFFECTIVE_URL" in
+    *\?*) EFFECTIVE_URL="$EFFECTIVE_URL&profile=$PROFILE_NAME" ;;
+    *) EFFECTIVE_URL="$EFFECTIVE_URL?profile=$PROFILE_NAME" ;;
+  esac
+fi
+
+# The HDMI screensaver helper uses swayidle. Moving the virtual pointer to
+# place the window causes an immediate 'resume' event; remember when we
+# launched so the resume wrapper can ignore that self-inflicted event.
+if [ "$PROFILE_NAME" = "screensaver" ]; then
+  date +%s > "$STATE_DIR/screensaver-launch-guard" 2>/dev/null || true
+fi
+
 ARGS=(
-  --app="$URL"
+  --app="$EFFECTIVE_URL"
   --user-data-dir="$PROFILE_DIR"
   --class="Pi4AgentMote-$PROFILE_NAME"
   --no-first-run
@@ -164,6 +179,51 @@ else
   ARGS+=(--ozone-platform=x11)
 fi
 
+# labwc uses the 'cursor' placement policy: park the pointer on the target
+# output so Chromium opens there (SPI-1 for main Mote, HDMI for screensaver).
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] \
+   && command -v wlrctl >/dev/null 2>&1 && command -v wlr-randr >/dev/null 2>&1; then
+  MOVE=$(wlr-randr --json 2>/dev/null | MOTE_TARGET="$PROFILE_NAME" python3 -c '
+import json, os, sys
+try:
+    outputs = [o for o in json.load(sys.stdin) if o.get("enabled")]
+except Exception:
+    sys.exit(0)
+if len(outputs) < 2:
+    sys.exit(0)
+want_screensaver = os.environ.get("MOTE_TARGET", "main") == "screensaver"
+if want_screensaver:
+    cand = [o for o in outputs if str(o.get("name", "")).startswith("HDMI")]
+else:
+    cand = [o for o in outputs if not str(o.get("name", "")).startswith("HDMI")]
+if not cand:
+    sys.exit(0)
+target = cand[0]
+def pos(o):
+    p = o.get("position") or {}
+    return int(p.get("x", 0)), int(p.get("y", 0))
+tx, ty = pos(target)
+others = [o for o in outputs if o is not target]
+xs = [pos(o)[0] for o in others]
+ys = [pos(o)[1] for o in others]
+dx = 0
+if xs and tx != min(xs):
+    dx = 10000 if tx > min(xs) else -10000
+dy = 0
+if ys and ty != min(ys):
+    dy = 10000 if ty > min(ys) else -10000
+if dx == 0 and dy == 0:
+    # Prefer top-left/top-right corner of the target when positions tie.
+    dx = 10000 if not want_screensaver else -10000
+    dy = -10000
+print(dx, dy)
+' 2>/dev/null || true)
+  if [ -n "$MOVE" ]; then
+    wlrctl pointer move $MOVE >/dev/null 2>&1 || true
+    sleep 0.35
+  fi
+fi
+
 if [ "$WINDOWED" -eq 1 ]; then
   ARGS+=(--window-size=800,480)
 else
@@ -175,4 +235,4 @@ fi
 } >>"$LOG_FILE"
 
 nohup setsid "$CHROMIUM" "${ARGS[@]}" >>"$LOG_FILE" 2>&1 </dev/null &
-echo "Mote launched ($PROFILE_NAME) -> $URL"
+echo "Mote launched ($PROFILE_NAME) -> $EFFECTIVE_URL"

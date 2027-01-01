@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "data" / "mote_config.json"
 LAUNCHER = ROOT / "mote"
+RESUME = ROOT / "scripts" / "mote-screensaver-resume.sh"
 
 DEFAULTS = {
     "screensaver_enabled": True,
@@ -148,7 +149,7 @@ def main() -> int:
                     str(seconds),
                     f"{LAUNCHER} --screensaver",
                     "resume",
-                    f"{LAUNCHER} --close-screensaver",
+                    str(RESUME),
                 ]
                 try:
                     proc = subprocess.Popen(cmd)

@@ -17,6 +17,7 @@ chmod +x \
   "$ROOT/mote" \
   "$ROOT/scripts/mote-autostart.sh" \
   "$ROOT/scripts/mote-screensaver.py" \
+  "$ROOT/scripts/mote-screensaver-resume.sh" \
   "$ROOT/scripts/install-launchers.sh"
 
 # `mote` command in PATH (login shells include ~/.local/bin).
@@ -73,6 +74,56 @@ PY
   echo "Added Super+M keybind to $RC"
 else
   echo "Super+M keybind already present"
+fi
+
+# Touch mapping + cursor placement policy for Mote output targeting.
+# (Mote launcher parks the pointer on SPI-1 for the 3.5" screen or HDMI for the
+# screensaver; labwc's 'cursor' placement policy then opens the window there.)
+if ! grep -q "pi4agent-mote-touch" "$RC" || ! grep -q "<placement>" "$RC" || grep -q "pi4agent-mote-windowrule" "$RC"; then
+  python3 - "$RC" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+changed = False
+
+# Remove legacy Mote window rules (MoveToOutput is unreliable on kiosk windows).
+while "pi4agent-mote-windowrule" in text:
+    start = text.index("    <!-- pi4agent-mote-windowrule -->")
+    first = text.index("    </windowRule>", start) + len("    </windowRule>\n")
+    second = text.index("    </windowRule>", first) + len("    </windowRule>\n")
+    text = text[:start] + text[second:]
+    changed = True
+
+if "ADS7846 Touchscreen" not in text:
+    idx = text.rfind("</openbox_config>")
+    if idx == -1:
+        raise SystemExit("no </openbox_config> in rc.xml")
+    touch = (
+        "  <!-- pi4agent-mote-touch -->\n"
+        '  <touch deviceName="ADS7846 Touchscreen" mapToOutput="SPI-1" '
+        'mouseEmulation="yes" />\n'
+    )
+    text = text[:idx] + touch + text[idx:]
+    changed = True
+
+if "<placement>" not in text:
+    block = "  <placement>\n    <policy>cursor</policy>\n  </placement>\n\n"
+    idx = text.find("  <windowRules>")
+    if idx == -1:
+        idx = text.find("  <snapping>")
+    if idx == -1:
+        raise SystemExit("no insertion point for placement in rc.xml")
+    text = text[:idx] + block + text[idx:]
+    changed = True
+
+if changed:
+    open(path, "w", encoding="utf-8").write(text)
+    print("Updated Mote touch mapping / placement / window rules")
+else:
+    print("Mote touch mapping / placement already present")
+PY
+else
+  echo "Mote touch mapping / placement already present"
 fi
 
 # labwc session autostart: persistent Mote on non-HDMI display + HDMI screensaver helper.

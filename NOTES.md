@@ -44,24 +44,43 @@
 - Still open: Qwen 0.5B echoes recent thoughts (Phase 3 prompt tune); Phase 2
   3.5" HAT enablement; weather/wiki feeds.
 
-## Day 2 — Phase 2 (3.5" HAT enablement) — in progress
+## Day 2 — Phase 2 (3.5" HAT enablement) — WORKING
 
-Software probe results:
-- Only `HDMI-A-1` (800x480) is registered; no DSI/SPI DRM output.
-- No `/dev/spidev*`, no `/dev/i2c-1` (only i2c-20/21 for HDMI DDC), no touch input.
-- SPI and I2C are commented out in `/boot/firmware/config.txt`; no HAT ID EEPROM.
-- Available overlays include `piscreen`, `piscreen2r`, `pitft35-resistive`,
-  `tinylcd35`, `fbtft`, `ads7846`, `ads7846` touch, `goodix`, `ilitek251x`,
-  `vc4-kms-dsi-generic`, `vc4-kms-dsi-waveshare-panel*`.
-- Kernel modules present: fbtft + fb_ili9486/ili9481/ili9341/ili9325, ads7846,
-  edt-ft5x06, goodix_ts, DRM ili9486/ili9341/panel-mipi-dbi.
-- `autotouch` package installed (automatic touch-to-display mapping for labwc).
-- Waveshare DSI overlays do not list a 3.5" 480x320 panel -> likely SPI display
-  (ILI9486/HX8357D + resistive XPT2046/ADS7846 or capacitive FT6236).
+Physical ID from user: 480×320 SPI, 40-pin GPIO HAT, silkscreen "XPT2046 Touch
+Controller" (resistive SPI), no brand. Generic Waveshare-3.5-compatible pinout.
 
-Blocked on physical identification: user to power off, remove HAT and report
-back-label text/model, connector type (40-pin GPIO vs DSI ribbon), touch type
-(resistive vs capacitive), and photos if available.
+Enabled via `/boot/firmware/config.txt` (backups at `/boot/firmware/config.txt.pi4agent-pre-hat`
+and `~/config.txt.pi4agent-pre-hat`):
+```ini
+[all]
+# Pi4Agent 3.5in SPI LCD (ILI9486 + XPT2046 touch)
+dtparam=spi=on
+dtoverlay=piscreen,drm
+```
+Result after reboot:
+- `card2` DRM output `SPI-1` 480×320 (`fb0` = ili9486drmfb); HDMI remains
+  `HDMI-A-1` 800×480 (`fb1` = vc4drmfb). Layout: HDMI at 0,0; SPI-1 at 800,0.
+- `ADS7846 Touchscreen` input device appears (spi0.1 IRQ GPIO17); tested
+  libinput sees it, added labwc `<touch ... mapToOutput="SPI-1" mouseEmulation="yes" />`.
+- Physical touch orientation/accuracy still to be confirmed by user tapping.
+- Backlight not exposed in `/sys/class/backlight`; GPIO22 currently input/unclaimed
+  by overlay DRM path (investigate backlight control in Phase 3).
+
+Output targeting solved:
+- labwc windowRule `MoveToOutput` is unreliable for kiosk/fullscreen windows.
+- Added `<placement><policy>cursor</policy></placement>` to `~/.config/labwc/rc.xml`.
+- `mote` launcher installs `wlrctl` support and parks pointer on target output
+  (SPI-1 for main, HDMI-A-1 for screensaver) before launching Chromium kiosk.
+- Screensaver resume wrapper `scripts/mote-screensaver-resume.sh` ignores the
+  virtual-pointer resume event for 5s after launch so screensaver stays up.
+- Removed old windowRule blocks from rc.xml; installer cleans them up.
+- Installed `wlrctl` package via apt.
+
+Verified: fresh lightdm login -> main Mote fullscreen on SPI-1, HDMI desktop,
+1 helper + 1 swayidle + 1 panel + 1 pcmanfm; screensaver test (short swayidle
+timeout) opened Mote on HDMI while main stayed on SPI-1, survived virtual pointer
+resume, and closed only screensaver on simulated real resume. Screenshots of both
+outputs verified.
 
 ---
 

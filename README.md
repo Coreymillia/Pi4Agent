@@ -81,6 +81,35 @@ threads a thought takes about 70s; at 4 threads it is roughly half that.
 Weather/wiki content feeds are stubbed as prompt hooks in `app/mote.py` and
 planned next.
 
+### 3.5" SPI touchscreen (ILI9486 + XPT2046)
+
+Tested HAT: 480×320 SPI display with XPT2046 resistive touch (generic
+Waveshare-3.5-compatible pinout). Enabled in `/boot/firmware/config.txt`:
+
+```ini
+[all]
+# Pi4Agent 3.5in SPI LCD (ILI9486 + XPT2046 touch)
+dtparam=spi=on
+dtoverlay=piscreen,drm
+```
+
+What this gives on boot:
+- `card2` / DRM output **`SPI-1`** at 480×320 (`fb0` = `ili9486drmfb`);
+  HDMI stays on `card1` / **`HDMI-A-1`** at 800×480.
+- Touch input device **`ADS7846 Touchscreen`** (`/dev/input/event*`).
+- Original `config.txt` backups were left at `/boot/firmware/config.txt.pi4agent-pre-hat`
+  and `~/config.txt.pi4agent-pre-hat`.
+
+Mote placement on this two-display setup:
+- `labwc` uses `<placement><policy>cursor</policy></placement>`.
+- The `mote` launcher uses `wlrctl`/`wlr-randr` to park the pointer on the target
+  output (`SPI-1` for main Mote, `HDMI-A-1` for the screensaver), then Chromium
+  kiosk opens there. (Install `wlrctl` if missing: `sudo apt install wlrctl`.)
+- Touch is mapped to `SPI-1` in `~/.config/labwc/rc.xml`:
+  `<touch deviceName="ADS7846 Touchscreen" mapToOutput="SPI-1" mouseEmulation="yes" />`.
+- The HDMI screensaver's `swayidle` resume handler ignores the first ~5s after
+  launch so the launcher's virtual pointer move does not immediately dismiss it.
+
 ### Launcher, shortcut, hotkey and HDMI screensaver
 
 Run `scripts/install-launchers.sh` on the Pi (as the desktop user) to install:
@@ -99,7 +128,7 @@ Run `scripts/install-launchers.sh` on the Pi (as the desktop user) to install:
   locked so it cannot double-start.
 
 Reload labwc config with `kill -HUP $(pgrep -x labwc)` or reboot after
-installing.
+installing. Requires `wlrctl` and `wlr-randr` for multi-display targeting.
 
 > **Power stability:** check `vcgencmd get_throttled`. `0x50005` means the Pi is
 > actively under-voltage/throttling and has been throttled. On this Pi that
