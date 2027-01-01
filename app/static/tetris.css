@@ -56,10 +56,153 @@
   font-size: 10px;
   text-transform: none;
   letter-spacing: 0.1px;
-  max-width: 160px;
+  max-width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.tetris-gamepad:empty { display: none; }
+
+.tetris-map-btn {
+  min-height: 26px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(110, 190, 255, 0.4);
+  background: rgba(110, 190, 255, 0.12);
+  color: #cfe7ff;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tetris-map-btn:hover,
+.tetris-map-btn.active {
+  background: rgba(110, 190, 255, 0.25);
+  border-color: rgba(110, 190, 255, 0.7);
+  color: #eef7ff;
+}
+
+.tetris-map {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  padding: 8px 10px;
+  overflow: hidden;
+  background: #070a12;
+}
+.tetris-panel.mapping .tetris-map { display: flex; }
+.tetris-panel.mapping .tetris-stage,
+.tetris-panel.mapping .tetris-hint,
+.tetris-panel.mapping .tetris-touch { display: none !important; }
+
+.tetris-map-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.tetris-map-title {
+  color: #cfe7ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.tetris-map-hint { flex: 1; min-width: 160px; }
+.tetris-map-actions { display: flex; gap: 4px; }
+.tetris-map-capture {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 210, 105, 0.45);
+  background: rgba(255, 210, 105, 0.1);
+  color: #ffe2a0;
+  font-size: 10.5px;
+}
+.tetris-map-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 2px;
+}
+.tetris-map-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: #0c1119;
+  border: 1px solid rgba(120, 140, 165, 0.15);
+}
+.tetris-map-row.capturing {
+  border-color: rgba(255, 210, 105, 0.5);
+  background: rgba(255, 210, 105, 0.07);
+}
+.tetris-map-action {
+  width: 88px;
+  flex: 0 0 auto;
+  color: #b9c7d6;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.2px;
+}
+.tetris-map-bindings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.tetris-binding-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--mood-rgb), 0.35);
+  background: rgba(var(--mood-rgb), 0.14);
+  color: #e4edf7;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.tetris-binding-chip button {
+  border: 0;
+  background: transparent;
+  color: #ffb0a8;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.tetris-add-binding {
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px dashed rgba(120, 140, 165, 0.4);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.tetris-add-binding:hover {
+  color: #e6f0fb;
+  border-color: rgba(var(--mood-rgb), 0.6);
+}
+
+@media (max-width: 520px) {
+  .tetris-panel .panel-head { gap: 5px; padding: 6px 8px; }
+  .tetris-title { font-size: 11px; }
+  .tetris-map-action { width: 78px; font-size: 9px; }
 }
 
 .tetris-head-actions {
@@ -143,7 +286,12 @@
   .tetris-panel { height: calc(100dvh - 8px); max-height: calc(100dvh - 8px); }
   .tetris-panel .panel-head { padding: 5px 8px; gap: 5px; }
   .tetris-play-btn { min-height: 24px; padding: 3px 7px; font-size: 9.5px; }
+  .tetris-map-btn { min-height: 22px; padding: 2px 6px; font-size: 9px; }
   .tetris-mode-btn { padding: 2px 5px; font-size: 9px; }
+  .tetris-map { padding: 6px 8px; }
+  .tetris-map-action { width: 78px; font-size: 9px; }
+  .tetris-binding-chip { font-size: 9px; padding: 1px 3px 1px 5px; }
+  .tetris-add-binding { font-size: 9px; padding: 1px 5px; }
   .tetris-stage { padding: 2px 4px; }
   .tetris-hint { display: none; }
   .tetris-touch { gap: 4px; padding: 4px 6px 6px; }

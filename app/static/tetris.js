@@ -44,20 +44,77 @@
   const DIM_TEXT = "#8c9bc3";
   const FONT = 'ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace';
 
-  const KEY_ACTIONS = {
-    ArrowLeft: "left",
-    ArrowRight: "right",
-    ArrowUp: "hard_drop",
-    ArrowDown: "soft_drop",
-    " ": "hard_drop",
-    Spacebar: "hard_drop",
-    x: "rotate_cw",
-    X: "rotate_cw",
-    z: "rotate_ccw",
-    Z: "rotate_ccw",
-    c: "hold",
-    C: "hold",
+  const ACTION_ORDER = [
+    "left", "right", "soft_drop", "hard_drop",
+    "rotate_cw", "rotate_ccw", "hold", "start",
+  ];
+  const ACTION_LABELS = {
+    left: "Move Left",
+    right: "Move Right",
+    soft_drop: "Soft Drop",
+    hard_drop: "Hard Drop",
+    rotate_cw: "Rotate CW",
+    rotate_ccw: "Rotate CCW",
+    hold: "Hold",
+    start: "Start / Play Again",
   };
+  const DEFAULT_BINDINGS = {
+    left: ["key:ArrowLeft", "pad:button:14", "pad:axis:0:-1"],
+    right: ["key:ArrowRight", "pad:button:15", "pad:axis:0:1"],
+    soft_drop: ["key:ArrowDown", "pad:button:13", "pad:axis:1:1"],
+    hard_drop: [
+      "key:ArrowUp", "key:Space", "pad:button:12", "pad:axis:1:-1",
+      "pad:button:1", "pad:button:5",
+    ],
+    rotate_cw: ["key:KeyX", "pad:button:0"],
+    rotate_ccw: ["key:KeyZ", "pad:button:2"],
+    hold: ["key:KeyC", "pad:button:3", "pad:button:4"],
+    start: ["key:Enter", "pad:button:9"],
+  };
+  const BINDING_STORAGE_KEY = "pi4agent_tetris_bindings_v2";
+
+  function cloneBindings(source) {
+    const out = {};
+    for (const action of ACTION_ORDER) {
+      out[action] = Array.isArray(source && source[action])
+        ? source[action].slice()
+        : [];
+    }
+    return out;
+  }
+
+  function loadBindings() {
+    const out = cloneBindings(DEFAULT_BINDINGS);
+    try {
+      if (typeof localStorage === "undefined") return out;
+      const raw = JSON.parse(localStorage.getItem(BINDING_STORAGE_KEY) || "null");
+      if (!raw || typeof raw !== "object") return out;
+      for (const action of ACTION_ORDER) {
+        if (!Array.isArray(raw[action])) continue;
+        out[action] = raw[action]
+          .filter(
+            (b) =>
+              typeof b === "string" &&
+              (b.startsWith("key:") || b.startsWith("pad:"))
+          )
+          .slice(0, 16);
+      }
+    } catch (_) {
+      /* ignore corrupt storage */
+    }
+    return out;
+  }
+
+  function saveBindings() {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(BINDING_STORAGE_KEY, JSON.stringify(bindings));
+    } catch (_) {
+      /* ignore storage failures */
+    }
+  }
+
+  let bindings = loadBindings();
 
   const cfg = { showTouch: false };
   let els = null;
@@ -68,11 +125,14 @@
   let raf = 0;
   let lastTime = 0;
   let keyboardHeld = new Set();
+  let pressedKeys = new Set();
   let touchHeld = new Set();
   let gamepadHeld = new Set();
   let holdTimers = new Map();
-  let gpPrevButtons = {};
-  let gpPrevStickUp = false;
+  let gpActionStates = {};
+  let mapOpen = false;
+  let captureAction = null;
+  let capturePadSnapshot = null;
   let lastGamepadName = null;
   let lastHeaderStatus = "";
 
@@ -127,6 +187,47 @@
     ghostFill: rgb(c, 0.22),
     ghostStroke: rgb(c, 0.75),
   }));
+
+  const PAD_BUTTON_NAMES = {
+    0: "A", 1: "B", 2: "X", 3: "Y", 4: "LB", 5: "RB", 6: "LT", 7: "RT",
+    8: "Back", 9: "Start", 10: "LS", 11: "RS", 12: "D↑", 13: "D↓",
+    14: "D←", 15: "D→", 16: "Guide",
+  };
+
+  function keyLabel(code) {
+    const labeled = {
+      ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→",
+      Space: "Space", Enter: "Enter", Escape: "Esc", Backspace: "Bksp",
+      Tab: "Tab", ShiftLeft: "LShift", ShiftRight: "RShift",
+      ControlLeft: "LCtrl", ControlRight: "RCtrl", AltLeft: "LAlt", AltRight: "RAlt",
+    };
+    if (labeled[code]) return labeled[code];
+    if (code.startsWith("Key")) return code.slice(3);
+    if (code.startsWith("Digit")) return code.slice(5);
+    if (code.startsWith("Numpad")) return "Num" + code.slice(6);
+    return code;
+  }
+
+  function bindingLabel(binding) {
+    if (binding.startsWith("key:")) return keyLabel(binding.slice(4));
+    if (binding.startsWith("pad:button:")) {
+      const idx = Number(binding.slice("pad:button:".length));
+      return "Pad " + (PAD_BUTTON_NAMES[idx] || `B${idx}`);
+    }
+    if (binding.startsWith("pad:axis:")) {
+      const parts = binding.split(":");
+      const idx = Number(parts[2]);
+      const sign = Number(parts[3]);
+      if (idx === 0) return "Pad LS" + (sign > 0 ? "→" : "←");
+      if (idx === 1) return "Pad LS" + (sign > 0 ? "↓" : "↑");
+      if (idx === 2) return "Pad RS" + (sign > 0 ? "→" : "←");
+      if (idx === 3) return "Pad RS" + (sign > 0 ? "↓" : "↑");
+      if (idx === 4) return "Pad LT";
+      if (idx === 5) return "Pad RT";
+      return `Pad Axis${idx}${sign > 0 ? "+" : "-"}`;
+    }
+    return binding;
+  }
 
   // ---- player logic (ported from SystemScreensavers/savers/tetris_vs_cpu.py) ----
 
@@ -511,17 +612,30 @@
             <button id="tetris-mode-attack" class="tetris-mode-btn" type="button">Attack</button>
           </div>
           <span id="tetris-status" class="tetris-status">PLAYING</span>
-          <span id="tetris-gamepad" class="tetris-gamepad" title="No gamepad detected">Keyboard</span>
+          <span id="tetris-gamepad" class="tetris-gamepad" title="No gamepad detected"></span>
           <div class="tetris-head-actions">
+            <button id="tetris-map-btn" class="tetris-map-btn" type="button" title="Control mapping">MAP</button>
             <button id="tetris-play" class="tetris-play-btn" type="button">Restart</button>
             <button id="tetris-close" class="close-btn" type="button" aria-label="Close">×</button>
           </div>
+        </div>
+        <div id="tetris-map" class="tetris-map">
+          <div class="tetris-map-head">
+            <span class="tetris-map-title">Control Map</span>
+            <span class="tetris-map-hint">Dual / Alt bindings supported. Click + Add, then press a key or controller button/axis.</span>
+            <div class="tetris-map-actions">
+              <button id="tetris-map-reset" class="tetris-map-btn" type="button">Reset defaults</button>
+              <button id="tetris-map-close" class="tetris-map-btn" type="button">Done</button>
+            </div>
+            <div id="tetris-map-capture" class="tetris-map-capture hidden"></div>
+          </div>
+          <div id="tetris-map-list" class="tetris-map-list"></div>
         </div>
         <div class="tetris-stage">
           <canvas id="tetris-canvas" class="tetris-canvas" aria-label="Tetris game board"></canvas>
         </div>
         <div class="tetris-hint">
-          Keys: ←/→ move · ↑/Space hard drop · ↓ soft · X/Z rotate · C hold · Enter play again &nbsp;|&nbsp; Pad: D-pad/stick, A/X rotate, ↑ hard drop, Y hold, Start. Attack mode: line clears send garbage rows.
+          Controls are customizable — tap MAP in the header (Dual / Alt bindings supported). Attack mode: line clears send garbage rows.
         </div>
         <div id="tetris-touch" class="tetris-touch" aria-label="Touch controls">
           <button type="button" data-action="left" aria-label="Move left">◀</button>
@@ -546,6 +660,12 @@
       gamepad: document.getElementById("tetris-gamepad"),
       modeNormal: document.getElementById("tetris-mode-normal"),
       modeAttack: document.getElementById("tetris-mode-attack"),
+      mapBtn: document.getElementById("tetris-map-btn"),
+      mapPanel: document.getElementById("tetris-map"),
+      mapList: document.getElementById("tetris-map-list"),
+      mapReset: document.getElementById("tetris-map-reset"),
+      mapClose: document.getElementById("tetris-map-close"),
+      mapCapture: document.getElementById("tetris-map-capture"),
       playBtn: document.getElementById("tetris-play"),
       closeBtn: document.getElementById("tetris-close"),
       canvas: document.getElementById("tetris-canvas"),
@@ -558,6 +678,9 @@
       result.playBtn.addEventListener("click", () => startGame());
       result.modeNormal.addEventListener("click", () => setVariant("normal"));
       result.modeAttack.addEventListener("click", () => setVariant("attack"));
+      result.mapBtn.addEventListener("click", toggleMap);
+      result.mapClose.addEventListener("click", closeMap);
+      result.mapReset.addEventListener("click", resetBindings);
       overlay.addEventListener("click", (event) => {
         if (event.target === overlay) close();
       });
@@ -601,9 +724,170 @@
 
   function clearHeld() {
     keyboardHeld = new Set();
+    pressedKeys = new Set();
     touchHeld = new Set();
     gamepadHeld = new Set();
     holdTimers = new Map();
+    gpActionStates = {};
+    capturePadSnapshot = null;
+  }
+
+  function openMap() {
+    if (!els) return;
+    mapOpen = true;
+    captureAction = null;
+    capturePadSnapshot = null;
+    clearHeld();
+    els.panel.classList.add("mapping");
+    els.mapBtn.classList.add("active");
+    renderMap();
+    updateCaptureUI();
+  }
+
+  function closeMap() {
+    if (!els || !mapOpen) return;
+    captureAction = null;
+    capturePadSnapshot = null;
+    mapOpen = false;
+    els.panel.classList.remove("mapping");
+    els.mapBtn.classList.remove("active");
+    updateCaptureUI();
+    clearHeld();
+    updateHeader();
+  }
+
+  function toggleMap() {
+    if (mapOpen) closeMap();
+    else openMap();
+  }
+
+  function cancelCapture() {
+    captureAction = null;
+    capturePadSnapshot = null;
+    pressedKeys.clear();
+    if (mapOpen) renderMap();
+    updateCaptureUI();
+  }
+
+  function startCapture(action) {
+    captureAction = action;
+    capturePadSnapshot = null;
+    clearHeld();
+    if (mapOpen) renderMap();
+    updateCaptureUI();
+  }
+
+  function updateCaptureUI() {
+    if (!els || !els.mapCapture) return;
+    if (!captureAction) {
+      els.mapCapture.classList.add("hidden");
+      els.mapCapture.textContent = "";
+      return;
+    }
+    const label = ACTION_LABELS[captureAction] || captureAction;
+    els.mapCapture.textContent = `Listening for ${label}… press a key or controller button/axis (Esc cancels)`;
+    els.mapCapture.classList.remove("hidden");
+  }
+
+  function assignBinding(action, binding) {
+    if (!binding) return;
+    if (!bindings[action]) bindings[action] = [];
+    for (const other of ACTION_ORDER) {
+      if (other !== action) {
+        bindings[other] = (bindings[other] || []).filter((b) => b !== binding);
+      }
+    }
+    if (!bindings[action].includes(binding)) {
+      bindings[action].push(binding);
+    }
+    captureAction = null;
+    capturePadSnapshot = null;
+    clearHeld();
+    saveBindings();
+    if (mapOpen) renderMap();
+    updateCaptureUI();
+  }
+
+  function removeBinding(action, index) {
+    if (!bindings[action]) return;
+    bindings[action].splice(index, 1);
+    clearHeld();
+    saveBindings();
+    if (mapOpen) renderMap();
+    updateCaptureUI();
+  }
+
+  function resetBindings() {
+    bindings = cloneBindings(DEFAULT_BINDINGS);
+    captureAction = null;
+    capturePadSnapshot = null;
+    clearHeld();
+    saveBindings();
+    if (mapOpen) renderMap();
+    updateCaptureUI();
+  }
+
+  function renderMap() {
+    if (!els || !els.mapList) return;
+    els.mapList.textContent = "";
+    for (const action of ACTION_ORDER) {
+      const row = document.createElement("div");
+      row.className = "tetris-map-row" + (captureAction === action ? " capturing" : "");
+      const label = document.createElement("div");
+      label.className = "tetris-map-action";
+      label.textContent = ACTION_LABELS[action] || action;
+      row.appendChild(label);
+      const list = document.createElement("div");
+      list.className = "tetris-map-bindings";
+      const entries = bindings[action] || [];
+      entries.forEach((binding, index) => {
+        const chip = document.createElement("span");
+        chip.className = "tetris-binding-chip";
+        const text = document.createElement("span");
+        text.textContent = bindingLabel(binding);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "×";
+        remove.title = `Remove ${bindingLabel(binding)}`;
+        remove.setAttribute("aria-label", `Remove ${bindingLabel(binding)}`);
+        remove.addEventListener("click", () => removeBinding(action, index));
+        chip.appendChild(text);
+        chip.appendChild(remove);
+        list.appendChild(chip);
+      });
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "tetris-add-binding";
+      add.textContent = "+ Add";
+      add.addEventListener("click", () => startCapture(action));
+      list.appendChild(add);
+      row.appendChild(list);
+      els.mapList.appendChild(row);
+    }
+  }
+
+  function handleMapKeyDown(event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (captureAction) cancelCapture();
+      else closeMap();
+      return;
+    }
+    if (!captureAction) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (event.repeat) {
+      event.preventDefault();
+      return;
+    }
+    const code = event.code || event.key;
+    if (!code) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    assignBinding(captureAction, `key:${code}`);
   }
 
   function updateHeader() {
@@ -624,7 +908,8 @@
       els.modeNormal.classList.toggle("active", game.variant === "normal");
       els.modeAttack.classList.toggle("active", game.variant === "attack");
     }
-    if (els.panel) els.panel.classList.toggle("touch", Boolean(cfg.showTouch));
+    if (els.mapBtn) els.mapBtn.classList.toggle("active", mapOpen);
+    if (els.panel) els.panel.classList.toggle("touch", Boolean(cfg.showTouch) && !mapOpen);
   }
 
   function setVariant(variant) {
@@ -684,43 +969,81 @@
 
   // ---- input ----------------------------------------------------------
 
+  function actionsForCode(code) {
+    const out = [];
+    for (const action of ACTION_ORDER) {
+      if ((bindings[action] || []).includes(`key:${code}`)) out.push(action);
+    }
+    return out;
+  }
+
+  function recomputeKeyboardHeld() {
+    keyboardHeld = new Set();
+    for (const action of HELD_ACTIONS) {
+      if (
+        (bindings[action] || []).some(
+          (b) => b.startsWith("key:") && pressedKeys.has(b.slice(4))
+        )
+      ) {
+        keyboardHeld.add(action);
+      }
+    }
+  }
+
+  function triggerEdge(action) {
+    if (game.mode !== "playing") {
+      if (action === "start" || action === "hard_drop") startGame();
+      return;
+    }
+    if (action === "start") return;
+    performAction(action);
+  }
+
   function onKeyDown(event) {
     if (!isOpen()) return;
+    if (mapOpen) {
+      handleMapKeyDown(event);
+      return;
+    }
     const tag = (event.target && event.target.tagName) || "";
     if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
     if (event.key === "Escape") return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (!event.repeat && game.mode !== "playing") startGame();
-      return;
-    }
-    if (event.key === " " || event.key === "Spacebar") {
-      event.preventDefault();
-      if (game.mode !== "playing") {
-        if (!event.repeat) startGame();
-      } else if (!event.repeat) {
-        performAction("hard_drop");
-      }
-      return;
-    }
-    const action = KEY_ACTIONS[event.key];
-    if (!action) return;
+    const code = event.code || event.key;
+    const actions = actionsForCode(code);
+    if (!actions.length) return;
     event.preventDefault();
-    if (HELD_ACTIONS.has(action)) {
-      if (!event.repeat) keyboardHeld.add(action);
-    } else if (!event.repeat) {
-      performAction(action);
+    if (event.repeat) return;
+    pressedKeys.add(code);
+    recomputeKeyboardHeld();
+    for (const action of actions) {
+      if (!HELD_ACTIONS.has(action)) triggerEdge(action);
     }
   }
 
   function onKeyUp(event) {
     if (!isOpen()) return;
-    const action = KEY_ACTIONS[event.key];
-    if (action && HELD_ACTIONS.has(action)) keyboardHeld.delete(action);
+    if (mapOpen) return;
+    const code = event.code || event.key;
+    if (pressedKeys.delete(code)) recomputeKeyboardHeld();
+  }
+
+  function padBindingActive(binding, pressed, axis) {
+    if (binding.startsWith("pad:button:")) {
+      const idx = Number(binding.slice("pad:button:".length));
+      return Number.isFinite(idx) && pressed(idx);
+    }
+    if (binding.startsWith("pad:axis:")) {
+      const parts = binding.split(":");
+      const idx = Number(parts[2]);
+      const sign = Number(parts[3]);
+      const value = axis(idx);
+      return sign > 0 ? value > 0.65 : value < -0.65;
+    }
+    return false;
   }
 
   function pollGamepad() {
-    const result = { held: new Set(), edges: [], start: false, name: "" };
+    const result = { held: new Set(), edges: [], name: "", capture: null };
     let pads = [];
     try {
       pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
@@ -735,8 +1058,8 @@
       }
     }
     if (!gp) {
-      gpPrevButtons = {};
-      gpPrevStickUp = false;
+      gpActionStates = {};
+      capturePadSnapshot = null;
       return result;
     }
     result.name = gp.id || "Gamepad";
@@ -745,28 +1068,56 @@
       return Boolean(button && (button.pressed || button.value > 0.5));
     };
     const axis = (index) => Number((gp.axes && gp.axes[index]) || 0);
-    if (pressed(14) || axis(0) < -0.45) result.held.add("left");
-    if (pressed(15) || axis(0) > 0.45) result.held.add("right");
-    if (pressed(13) || axis(1) > 0.45) result.held.add("soft_drop");
-    const stickUp = axis(1) < -0.65;
-    const stickUpEdge = stickUp && !gpPrevStickUp;
-    gpPrevStickUp = stickUp;
 
-    const now = {};
-    const count = gp.buttons ? gp.buttons.length : 0;
-    for (let i = 0; i < count; i += 1) now[i] = pressed(i);
-    const edge = (index) => Boolean(now[index] && !gpPrevButtons[index]);
-
-    if (edge(0)) {
-      if (game.mode !== "playing") result.start = true;
-      else result.edges.push("rotate_cw");
+    if (mapOpen) {
+      if (captureAction) {
+        const count = gp.buttons ? gp.buttons.length : 0;
+        const nowButtons = [];
+        for (let i = 0; i < Math.max(17, count); i += 1) nowButtons[i] = pressed(i);
+        const axisIndices = [0, 1, 2, 3, 4, 5];
+        const axisDirs = {};
+        for (const i of axisIndices) {
+          const value = axis(i);
+          axisDirs[i] = value > 0.65 ? "1" : value < -0.65 ? "-1" : "";
+        }
+        if (!capturePadSnapshot) {
+          capturePadSnapshot = { buttons: nowButtons, axes: axisDirs };
+        } else {
+          for (let i = 0; i < nowButtons.length; i += 1) {
+            if (nowButtons[i] && !capturePadSnapshot.buttons[i]) {
+              result.capture = `pad:button:${i}`;
+              break;
+            }
+          }
+          if (!result.capture) {
+            for (const i of axisIndices) {
+              const prev = capturePadSnapshot.axes[i] || "";
+              const cur = axisDirs[i];
+              if (cur && cur !== prev) {
+                result.capture = `pad:axis:${i}:${cur}`;
+                break;
+              }
+            }
+          }
+          capturePadSnapshot = { buttons: nowButtons, axes: axisDirs };
+        }
+      }
+      return result;
     }
-    if (edge(2)) result.edges.push("rotate_ccw");
-    if (edge(12) || stickUpEdge || edge(1) || edge(5)) result.edges.push("hard_drop");
-    if (edge(3) || edge(4)) result.edges.push("hold");
-    if (edge(9) && game.mode !== "playing") result.start = true;
 
-    gpPrevButtons = now;
+    const current = {};
+    for (const action of ACTION_ORDER) {
+      const active = (bindings[action] || []).some((b) =>
+        padBindingActive(b, pressed, axis)
+      );
+      current[action] = active;
+      if (HELD_ACTIONS.has(action)) {
+        if (active) result.held.add(action);
+      } else if (active && !gpActionStates[action]) {
+        result.edges.push(action);
+      }
+    }
+    gpActionStates = current;
     return result;
   }
 
@@ -791,8 +1142,7 @@
 
   function updateGamepadLabel(name) {
     if (!els || !els.gamepad) return;
-    let text = "Keyboard";
-    if (name) text = "PAD " + shortGamepadName(name);
+    const text = name ? "PAD " + shortGamepadName(name) : "";
     if (text !== lastGamepadName) {
       lastGamepadName = text;
       els.gamepad.textContent = text;
@@ -1229,12 +1579,15 @@
 
     const gp = pollGamepad();
     updateGamepadLabel(gp.name);
-    gamepadHeld = gp.held;
-    if (gp.start) {
-      startGame();
-    } else if (game.mode === "playing") {
-      for (const action of gp.edges) performAction(action);
+    if (mapOpen) {
+      if (captureAction && gp.capture) {
+        assignBinding(captureAction, gp.capture);
+      }
+      raf = requestAnimationFrame(frame);
+      return;
     }
+    gamepadHeld = gp.held;
+    for (const action of gp.edges) triggerEdge(action);
 
     if (dt > 0 && game.mode === "playing") {
       processHeld(dt);
@@ -1274,6 +1627,13 @@
 
   function open() {
     buildDOM();
+    mapOpen = false;
+    captureAction = null;
+    capturePadSnapshot = null;
+    pressedKeys.clear();
+    els.panel.classList.remove("mapping");
+    els.mapBtn.classList.remove("active");
+    updateCaptureUI();
     els.overlay.classList.remove("hidden");
     canvasMetrics = null;
     updateHeader();
@@ -1284,8 +1644,24 @@
   function close() {
     buildDOM();
     stopLoop();
+    mapOpen = false;
+    captureAction = null;
+    capturePadSnapshot = null;
+    els.panel.classList.remove("mapping");
+    els.mapBtn.classList.remove("active");
+    updateCaptureUI();
     clearHeld();
     els.overlay.classList.add("hidden");
+  }
+
+  function handleEscape() {
+    if (!isOpen()) return false;
+    if (mapOpen) {
+      if (captureAction) cancelCapture();
+      else closeMap();
+      return true;
+    }
+    return false;
   }
 
   function isOpen() {
@@ -1298,5 +1674,12 @@
     buildDOM();
   }
 
-  window.TetrisGame = { init, open, close, isOpen, _internals: { Player, attackRowsFor } };
+  window.TetrisGame = {
+    init,
+    open,
+    close,
+    isOpen,
+    handleEscape,
+    _internals: { Player, attackRowsFor },
+  };
 })();

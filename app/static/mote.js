@@ -1549,7 +1549,8 @@
       const typingInInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
       if (event.key === "Escape") {
         if (window.TetrisGame && TetrisGame.isOpen()) {
-          TetrisGame.close();
+          const consumed = TetrisGame.handleEscape && TetrisGame.handleEscape();
+          if (!consumed) TetrisGame.close();
         } else if (window.TriviaGame && TriviaGame.isOpen()) {
           TriviaGame.close();
         } else if (

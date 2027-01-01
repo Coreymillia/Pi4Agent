@@ -940,7 +940,8 @@
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       if (window.TetrisGame && TetrisGame.isOpen()) {
-        TetrisGame.close();
+        const consumed = TetrisGame.handleEscape && TetrisGame.handleEscape();
+        if (!consumed) TetrisGame.close();
         return;
       }
       if (window.TriviaGame && TriviaGame.isOpen()) {

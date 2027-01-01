@@ -476,3 +476,26 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   `lastActionRotation` (matching passive gravity); horizontal moves still clear
   it. Rotate -> soft drop -> lock now detects T-spin; verified in Node.
 - Bumped `tetris.js?v=4`.
+
+### Tetris user control map (MAP)
+
+- Added **MAP** button in Tetris header opening a Control Map panel.
+- Bindings model: each action (`left`, `right`, `soft_drop`, `hard_drop`,
+  `rotate_cw`, `rotate_ccw`, `hold`, `start`) stores a list of bindings;
+  multiple bindings per action = Dual / Alt keys. Supported bindings:
+  - `key:<KeyboardEvent.code>` (arrows, Space, Enter, KeyX/Z/C, etc.)
+  - `pad:button:<index>` (standard Gamepad API buttons; A/B/X/Y/LB/RB/Start/D-pad)
+  - `pad:axis:<axis>:<+1|-1>` (left/right stick directions, triggers)
+- Defaults preserve Up/Space hard drop, D-pad/stick Up hard drop, A/X rotate,
+  Y/LB hold, Start play again. Assigning a binding removes it from other actions
+  to avoid conflicts. Bindings persist in
+  `localStorage["pi4agent_tetris_bindings_v2"]`. Reset defaults button; × removes
+  binding; capture listens for next keyboard key or gamepad button/axis; Esc
+  cancels capture or closes map before closing Tetris. Game update pauses while
+  map is open.
+- Bumped `tetris.js?v=6`, `tetris.css?v=3`, `mote.js?v=14`, `guest.js?v=9`.
+- Verified map panel renders on 480×320 with all action rows, chips, + Add,
+  Reset defaults, Done; capture status shows "Listening for Move Left…".
+  (Remote wlrctl keyboard events are flaky across the two kiosk windows, so
+  final physical key/controller capture should be confirmed on the actual
+  keyboard/pad.)

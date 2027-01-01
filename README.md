@@ -171,13 +171,21 @@ models from the UI restarts `llama-server` with the new GGUF.
   llama-server stops competing with Chromium; they resume after all game
   overlays close. The stale screensaver Chromium process can also be closed
   with `mote --close-screensaver` to free CPU.
-- **Keyboard:** ←/→ move, ↑ or Space hard drop, ↓ soft drop, X rotate CW, Z
-  rotate CCW, C hold, Enter play again; Escape closes the overlay.
-- **Controller (Gamepad API):** HORI pad via USB or Bluetooth: D-pad/left stick
-  move & soft drop, **D-pad Up / left stick Up hard drop**, A (Cross) rotate CW,
-  X (Square) rotate CCW, Y (Triangle) / LB hold, Start play again (B / RB also
-  hard drop). Header shows `PAD …` when Chromium detects a controller (press PS
-  to wake the HORI if it is off).
+- **Control map (MAP button in header):** remap any action for your play style.
+  Each action accepts **multiple bindings (Dual / Alt)**: click **+ Add**, then
+  press a keyboard key or controller button/stick direction; click **×** to
+  remove; **Reset defaults** restores defaults. Bindings are saved per browser
+  in `localStorage` (`pi4agent_tetris_bindings_v2`). Keyboard keys, controller
+  buttons (A/B/X/Y/LB/RB/Start/D-pad/etc.), and stick axes are supported.
+- **Default keyboard:** ←/→ move, ↑ or Space hard drop, ↓ soft drop, X rotate
+  CW, Z rotate CCW, C hold, Enter play again; Escape cancels capture/closes map
+  or overlay.
+- **Default controller (Gamepad API):** HORI pad via USB or Bluetooth: D-pad
+  left/right and left stick move, D-pad Down / left stick Down soft drop,
+  **D-pad Up / left stick Up hard drop**, A (Cross) rotate CW, X (Square) rotate
+  CCW, Y (Triangle) / LB hold, Start play again (B / RB also hard drop).
+  Header shows `PAD …` when Chromium detects a controller (press PS to wake the
+  HORI if it is off).
 - **Guest page:** shows touch controls (move, soft/hard drop, rotate, hold).
 - Bluetooth note: controller is paired/trusted as `HORI Wireless Controller
   Light` (`D0:27:9D:A7:45:6D`). Plugging in USB switches it to USB/xpad mode
