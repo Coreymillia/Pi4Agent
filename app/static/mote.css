@@ -408,7 +408,8 @@ html, body {
   accent-color: rgb(var(--mood-rgb));
 }
 .row select,
-.row input[type="time"] {
+.row input[type="time"],
+.row input[type="number"] {
   padding: 7px 9px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -416,6 +417,15 @@ html, body {
   color: #e6edf4;
   font: inherit;
   font-size: 13px;
+}
+.row input[type="number"] {
+  width: 76px;
+  text-align: right;
+}
+.row > input[type="number"] + * {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: -6px;
 }
 
 .time-row { align-items: stretch; }

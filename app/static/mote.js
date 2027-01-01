@@ -23,6 +23,8 @@
     cfgSleepEnabled: $("cfg-sleep-enabled"),
     cfgSleepStart: $("cfg-sleep-start"),
     cfgSleepEnd: $("cfg-sleep-end"),
+    cfgScreensaverEnabled: $("cfg-screensaver-enabled"),
+    cfgScreensaverMinutes: $("cfg-screensaver-minutes"),
     settingsMeta: $("settings-meta"),
     saveSettings: $("save-settings"),
     thinkNow: $("think-now"),
@@ -310,6 +312,11 @@
       `Model: ${payload.model || "—"}${payload.ready ? "" : " (loading)"}`,
       `Status: ${status}`,
       `Thoughts: ${state.total_thoughts || 0}   Touches pending: ${state.pending_touches || 0}`,
+      `HDMI screensaver: ${
+        config.screensaver_enabled === false
+          ? "off"
+          : `${Number(config.screensaver_minutes) || 10} min idle`
+      }`,
     ];
     if (state.last_error) lines.push(`Last error: ${state.last_error}`);
     els.settingsMeta.textContent = lines.join("\n");
@@ -323,8 +330,10 @@
     const config = motePayload.config || {};
     els.cfgEnabled.checked = config.enabled !== false;
     els.cfgSleepEnabled.checked = Boolean(config.sleep_enabled);
-    els.cfgSleepStart.value = config.sleep_start || "23:00";
-    els.cfgSleepEnd.value = config.sleep_end || "07:00";
+    els.cfgSleepStart.value = config.sleep_start || "01:00";
+    els.cfgSleepEnd.value = config.sleep_end || "10:00";
+    els.cfgScreensaverEnabled.checked = config.screensaver_enabled !== false;
+    els.cfgScreensaverMinutes.value = String(Number(config.screensaver_minutes) || 10);
     const interval = Number(config.interval_seconds) || 90;
     ensureIntervalOption(interval);
     els.cfgInterval.value = String(interval);
@@ -339,8 +348,10 @@
         enabled: els.cfgEnabled.checked,
         interval_seconds: Number(els.cfgInterval.value),
         sleep_enabled: els.cfgSleepEnabled.checked,
-        sleep_start: els.cfgSleepStart.value || "23:00",
-        sleep_end: els.cfgSleepEnd.value || "07:00",
+        sleep_start: els.cfgSleepStart.value || "01:00",
+        sleep_end: els.cfgSleepEnd.value || "10:00",
+        screensaver_enabled: els.cfgScreensaverEnabled.checked,
+        screensaver_minutes: Number(els.cfgScreensaverMinutes.value) || 10,
       };
       const res = await fetch("/api/mote/config", {
         method: "POST",

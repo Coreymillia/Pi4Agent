@@ -1,3 +1,51 @@
+# Pi4Agent Notes
+
+## Day 2 — Phase 0 (new 5V 3A PSU)
+
+- Power fixed: `vcgencmd get_throttled` = `0x0`; temp ~43°C idle, ~61°C under load.
+- Removed temporary `PI4AGENT_THREADS=2`; service restored to default 4 threads.
+- Measured Mote thought #11 at 4 threads: **25.5s** (`prompt eval 398 tok @ 21.8 t/s`,
+  `gen 63 tok @ 8.6 t/s`); `throttled=0x0` throughout the run.
+- Service enabled/active; Mote state (total thoughts) survived reboot/restart.
+- Still to decide: sleep hours / whether to enable sleep schedule.
+- Quality note: Qwen 0.5B sometimes echoes recent thoughts (#8/#9 near-duplicate;
+  #11 reused the "folded map" spark from recent thoughts). Tune prompt (maybe drop
+  or soften recent-thoughts block for Qwen 0.5B) in Phase 3.
+
+### User decisions from planning
+- 3.5" HAT: 480×320 touchscreen, unidentified brand; check back label in Phase 2.
+- PixelJoy: needs off/on toggle + connected-devices menu; Phase 4 deferred for now.
+- Mirroring 3.5" and HDMI is optional/not needed; simplest per-display approach.
+- Launch: auto-start on boot for everything except maybe HDMI. HDMI Mote should run
+  like a screensaver: 10-minute idle default, configurable in settings.
+- Weather: yes. Wiki: optional. Jokes: skip.
+
+## Day 2 — Phase 1 (launcher + HDMI screensaver + settings)
+
+- Mote defaults updated: sleep **01:00 → 10:00 MST, enabled**; HDMI idle
+  screensaver enabled at **10 minutes**; both editable in Mote settings.
+- Added `mote` CLI launcher (`/usr/local/bin/mote` + `~/.local/bin/mote` and
+  `./mote` in repo) opening Chromium kiosk on `http://127.0.0.1:8000/mote`.
+  Supports `--windowed`, `--toggle`, `--close`, `--wait`, `--screensaver`,
+  `--close-screensaver`, `--profile`.
+- Installed desktop icon (`~/Desktop/Mote.desktop`), app-menu entry, labwc hotkey
+  **Super+M** (toggle), and labwc autostart entries via
+  `scripts/install-launchers.sh`.
+- Autostart: persistent Mote on non-HDMI output only (`mote-autostart.sh`);
+  HDMI uses `swayidle` helper `mote-screensaver.py` (default 600s idle -> Mote
+  screensaver profile, close on activity; single-instance flock).
+- Verified on Pi: `mote` kiosk renders fullscreen 800×480 (screenshot checked);
+  `--toggle` opens/closes; screensaver launch/close works with swayidle; timeout
+  change via settings restarts swayidle (600s↔60s tested); fresh lightdm login
+  starts one helper/one swayidle/one panel/pcmanfm; sleep-window toggle tested
+  via API and restored to 01:00–10:00.
+- Note: duplicated manual helper prevented by flock; no duplicate panels from
+  copied system autostart.
+- Still open: Qwen 0.5B echoes recent thoughts (Phase 3 prompt tune); Phase 2
+  3.5" HAT enablement; weather/wiki feeds.
+
+---
+
 # Resume Notes — morning session
 
 Paused end of night (Pi shut down and unplugged to replace the power supply).

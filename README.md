@@ -59,8 +59,8 @@ model instead of Groq:
   waiting for the next one.
 - **Tap/click the glass** to count touches; the next thought can notice them.
 - **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black
-  screen. Defaults are 23:00–07:00 but sleep is **off** until enabled. Touches
-  still count while sleeping.
+  screen. Defaults are **01:00–10:00 (MST)**, enabled by default; both the toggle
+  and times are editable in settings. Touches still count while sleeping.
 - **Talk** opens a detached in-character chat overlay using the existing
   `/api/chat` endpoint and model switcher.
 - **⛶** or `F` toggles fullscreen; `Esc` closes overlays. Designed to fit the
@@ -80,6 +80,26 @@ threads a thought takes about 70s; at 4 threads it is roughly half that.
 
 Weather/wiki content feeds are stubbed as prompt hooks in `app/mote.py` and
 planned next.
+
+### Launcher, shortcut, hotkey and HDMI screensaver
+
+Run `scripts/install-launchers.sh` on the Pi (as the desktop user) to install:
+
+- `mote` command on `PATH` (also `./mote` in the repo) — opens Chromium kiosk at
+  `http://127.0.0.1:8000/mote` with a dedicated profile.
+  Flags: `--windowed`, `--toggle`, `--close`, `--wait N`, `--screensaver`,
+  `--close-screensaver`, `--profile NAME`.
+- **Desktop icon** (`~/Desktop/Mote.desktop`) and app-menu entry.
+- **Hotkey `Super+M`** toggles the main Mote window (labwc `rc.xml`).
+- **labwc autostart:** persistent Mote on a non-HDMI display when one is
+  enabled; on HDMI, Mote runs as an **idle screensaver** (default **10 minutes**,
+  configurable in Mote settings). The screensaver helper reads
+  `data/mote_config.json`, keeps `swayidle` running, launches Mote in a separate
+  screensaver profile after idle, and closes it on activity. Single-instance
+  locked so it cannot double-start.
+
+Reload labwc config with `kill -HUP $(pgrep -x labwc)` or reboot after
+installing.
 
 > **Power stability:** check `vcgencmd get_throttled`. `0x50005` means the Pi is
 > actively under-voltage/throttling and has been throttled. On this Pi that
@@ -147,14 +167,19 @@ Or run the engine directly and use any OpenAI-compatible client:
 
 ```
 Pi4Agent/
+├── mote                   # CLI launcher / kiosk wrapper
+├── assets/mote.svg        # desktop icon
 ├── app/
 │   ├── server.py          # stdlib HTTP server + llama-server supervisor
 │   ├── mote.py            # Mote presence engine (prompt, state, loop, sleep)
 │   └── static/            # chat UI + mote.html/mote.css/mote.js
 ├── scripts/
-│   ├── download-models.py # model fetcher/verifier
-│   ├── start-webui.sh     # start the app on the Pi
-│   └── deploy.sh          # rsync/tar deploy from dev machine to Pi
+│   ├── download-models.py     # model fetcher/verifier
+│   ├── start-webui.sh         # start the app on the Pi
+│   ├── deploy.sh              # rsync/tar deploy from dev machine to Pi
+│   ├── install-launchers.sh   # mote command, desktop icon, hotkey, autostart
+│   ├── mote-autostart.sh      # launch Mote on non-HDMI display at login
+│   └── mote-screensaver.py    # swayidle controller for HDMI Mote screensaver
 ├── deploy/
 │   └── pi4agent.service   # optional systemd unit
 └── models.json            # model manifest (single source of truth)

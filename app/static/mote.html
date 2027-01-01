@@ -88,6 +88,15 @@
           </label>
         </div>
         <p class="hint">During sleep the screen goes dark and thoughts pause. Touches are still counted.</p>
+        <label class="row">
+          <span>HDMI screensaver</span>
+          <input id="cfg-screensaver-enabled" type="checkbox">
+        </label>
+        <label class="row">
+          <span>Idle before screensaver</span>
+          <input id="cfg-screensaver-minutes" type="number" min="1" max="720" step="1" value="10"> minutes
+        </label>
+        <p class="hint">After this much idle time, Mote appears fullscreen on the HDMI display like a screensaver and closes when you come back.</p>
         <div id="settings-meta" class="settings-meta"></div>
         <div class="settings-actions">
           <button id="save-settings" class="action-btn" type="button">Save</button>

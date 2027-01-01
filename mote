@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Pi4Agent Mote launcher.
+#
+# Opens the Mote presence page in a fullscreen Chromium kiosk window.
+# Works on the HDMI display and (later) on the 3.5" touchscreen.
+#
+# Usage:
+#   mote                     Launch fullscreen (main profile)
+#   mote --windowed          Launch as a normal window
+#   mote --toggle            Close if open, otherwise launch (useful for hotkey)
+#   mote --close             Close the main Mote window
+#   mote --screensaver       Launch the HDMI screensaver profile
+#   mote --close-screensaver Close the screensaver window
+#   mote --wait N            Wait up to N seconds for the Pi4Agent server
+#   mote --profile NAME      Use an alternate Chromium profile
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+URL="${MOTE_URL:-http://127.0.0.1:8000/mote}"
+HEALTH_URL="${MOTE_HEALTH_URL:-http://127.0.0.1:8000/api/mote/state}"
+CHROMIUM="${CHROMIUM_BIN:-/usr/bin/chromium}"
+
+PROFILE_NAME="main"
+WAIT_SECONDS=0
+WINDOWED=0
+ACTION="launch"
+
+usage() {
+  cat <<'EOF'
+Usage: mote [options]
+
+  --toggle              Toggle (close if open, otherwise launch)
+  --close               Close the Mote window
+  --screensaver         Launch using the screensaver profile
+  --close-screensaver   Close the screensaver window
+  --profile NAME        Chromium profile name (default: main)
+  --wait N              Wait up to N seconds for the server
+  --windowed            Launch windowed instead of kiosk/fullscreen
+  -h, --help            Show this help
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --toggle) ACTION="toggle" ;;
+    --close) ACTION="close" ;;
+    --screensaver) PROFILE_NAME="screensaver" ;;
+    --close-screensaver) PROFILE_NAME="screensaver"; ACTION="close" ;;
+    --profile)
+      PROFILE_NAME="${2:?--profile needs a name}"
+      shift
+      ;;
+    --wait)
+      WAIT_SECONDS="${2:-10}"
+      shift
+      ;;
+    --windowed) WINDOWED=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *)
+      echo "mote: unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/pi4agent-mote"
+PROFILE_DIR="$HOME/.config/pi4agent-mote-$PROFILE_NAME"
+LOG_FILE="$STATE_DIR/chromium-$PROFILE_NAME.log"
+mkdir -p "$STATE_DIR" "$PROFILE_DIR"
+
+is_running() {
+  pgrep -f -- "--user-data-dir=$PROFILE_DIR" >/dev/null 2>&1
+}
+
+close_mote() {
+  if is_running; then
+    pkill -TERM -f -- "--user-data-dir=$PROFILE_DIR" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      sleep 0.2
+      is_running || break
+    done
+    if is_running; then
+      pkill -KILL -f -- "--user-data-dir=$PROFILE_DIR" 2>/dev/null || true
+    fi
+  fi
+}
+
+if [ "$ACTION" = "close" ]; then
+  close_mote
+  exit 0
+fi
+
+if [ "$ACTION" = "toggle" ] && is_running; then
+  close_mote
+  exit 0
+fi
+
+if is_running; then
+  echo "Mote ($PROFILE_NAME) is already open."
+  exit 0
+fi
+
+if ! command -v "$CHROMIUM" >/dev/null 2>&1; then
+  echo "mote: Chromium not found at $CHROMIUM (set CHROMIUM_BIN)" >&2
+  exit 1
+fi
+
+server_ok() {
+  curl -fsS -m 2 "$HEALTH_URL" >/dev/null 2>&1
+}
+
+if [ "$WAIT_SECONDS" -gt 0 ]; then
+  deadline=$((SECONDS + WAIT_SECONDS))
+  until server_ok; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "mote: server not reachable at $HEALTH_URL after ${WAIT_SECONDS}s" >&2
+      echo "      try: sudo systemctl start pi4agent" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+else
+  if ! server_ok; then
+    echo "mote: server not reachable at $HEALTH_URL" >&2
+    echo "      try: sudo systemctl start pi4agent (or use --wait 30)" >&2
+    exit 1
+  fi
+fi
+
+# Wayland session discovery (works from desktop, hotkey, autostart or SSH).
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  for sock in "$XDG_RUNTIME_DIR"/wayland-*; do
+    if [ -S "$sock" ]; then
+      export WAYLAND_DISPLAY="$(basename "$sock")"
+      break
+    fi
+  done
+fi
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+
+ARGS=(
+  --app="$URL"
+  --user-data-dir="$PROFILE_DIR"
+  --class="Pi4AgentMote-$PROFILE_NAME"
+  --no-first-run
+  --no-default-browser-check
+  --disable-session-crashed-bubble
+  --disable-infobars
+  --hide-crash-restore-bubble
+  --disable-features=Translate,MediaRouter
+  --password-store=basic
+  --autoplay-policy=no-user-gesture-required
+)
+
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+  ARGS+=(--ozone-platform=wayland)
+else
+  export DISPLAY="${DISPLAY:-:0}"
+  ARGS+=(--ozone-platform=x11)
+fi
+
+if [ "$WINDOWED" -eq 1 ]; then
+  ARGS+=(--window-size=800,480)
+else
+  ARGS+=(--kiosk)
+fi
+
+{
+  echo "=== $(date -Is) launching Mote profile=$PROFILE_NAME url=$URL ==="
+} >>"$LOG_FILE"
+
+nohup setsid "$CHROMIUM" "${ARGS[@]}" >>"$LOG_FILE" 2>&1 </dev/null &
+echo "Mote launched ($PROFILE_NAME) -> $URL"

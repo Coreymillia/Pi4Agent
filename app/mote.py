@@ -89,9 +89,11 @@ WONDER_TTL_THOUGHTS = 10
 DEFAULT_CONFIG = {
     "enabled": True,
     "interval_seconds": 90,
-    "sleep_enabled": False,
-    "sleep_start": "23:00",
-    "sleep_end": "07:00",
+    "sleep_enabled": True,
+    "sleep_start": "01:00",
+    "sleep_end": "10:00",
+    "screensaver_enabled": True,
+    "screensaver_minutes": 10,
 }
 
 DEFAULT_STATE = {
@@ -289,6 +291,14 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         updated["enabled"] = bool(patch["enabled"])
     if "sleep_enabled" in patch:
         updated["sleep_enabled"] = bool(patch["sleep_enabled"])
+    if "screensaver_enabled" in patch:
+        updated["screensaver_enabled"] = bool(patch["screensaver_enabled"])
+    if "screensaver_minutes" in patch:
+        try:
+            minutes = int(patch["screensaver_minutes"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("screensaver_minutes must be an integer") from exc
+        updated["screensaver_minutes"] = max(1, min(minutes, 720))
     if "interval_seconds" in patch:
         try:
             interval = int(patch["interval_seconds"])
@@ -490,6 +500,7 @@ class MoteEngine:
             state["last_boot_at"] = now
             self._first_of_boot = True
             self._save_state_locked()
+            self._save_config_locked()
         log(f"mote: boot #{state['boot_count']} (total thoughts so far: {state['total_thoughts']})")
 
     def _save_state_locked(self) -> None:
