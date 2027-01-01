@@ -116,10 +116,15 @@ Run `scripts/install-launchers.sh` on the Pi (as the desktop user) to install:
 
 - `mote` command on `PATH` (also `./mote` in the repo) — opens Chromium kiosk at
   `http://127.0.0.1:8000/mote` with a dedicated profile.
-  Flags: `--windowed`, `--toggle`, `--close`, `--wait N`, `--screensaver`,
-  `--close-screensaver`, `--profile NAME`.
-- **Desktop icon** (`~/Desktop/Mote.desktop`) and app-menu entry.
-- **Hotkey `Super+M`** toggles the main Mote window (labwc `rc.xml`).
+  Default targets the 3.5" screen; `--hdmi` opens fullscreen on HDMI.
+  Flags: `--hdmi`, `--toggle`, `--close`, `--toggle-hdmi`, `--close-hdmi`,
+  `--windowed`, `--wait N`, `--screensaver`, `--close-screensaver`, `--profile NAME`.
+- **Desktop icon** (`~/Desktop/Mote.desktop`) and app-menu entry — opens Mote
+  on the HDMI display (`mote --hdmi --wait 10`). PCManFM's `quick_exec=1` is set
+  in `~/.config/pcmanfm/default/pcmanfm.conf` (and `~/.config/libfm/libfm.conf`)
+  so the executable-entry popup is skipped.
+- **Hotkey `Super+M`** toggles the main Mote window on the 3.5" screen;
+  **`Super+H`** toggles Mote on HDMI (labwc `rc.xml`).
 - **labwc autostart:** persistent Mote on a non-HDMI display when one is
   enabled; on HDMI, Mote runs as an **idle screensaver** (default **10 minutes**,
   configurable in Mote settings). The screensaver helper reads

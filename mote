@@ -5,10 +5,13 @@
 # Works on the HDMI display and (later) on the 3.5" touchscreen.
 #
 # Usage:
-#   mote                     Launch fullscreen (main profile)
+#   mote                     Launch fullscreen on the 3.5" screen (main profile)
+#   mote --hdmi              Launch fullscreen on the HDMI display
 #   mote --windowed          Launch as a normal window
 #   mote --toggle            Close if open, otherwise launch (useful for hotkey)
 #   mote --close             Close the main Mote window
+#   mote --close-hdmi        Close the HDMI Mote window
+#   mote --toggle-hdmi       Toggle the HDMI Mote window
 #   mote --screensaver       Launch the HDMI screensaver profile
 #   mote --close-screensaver Close the screensaver window
 #   mote --wait N            Wait up to N seconds for the Pi4Agent server
@@ -20,7 +23,8 @@ URL="${MOTE_URL:-http://127.0.0.1:8000/mote}"
 HEALTH_URL="${MOTE_HEALTH_URL:-http://127.0.0.1:8000/api/mote/state}"
 CHROMIUM="${CHROMIUM_BIN:-/usr/bin/chromium}"
 
-PROFILE_NAME="main"
+PROFILE_NAME=""
+TARGET_HDMI=0
 WAIT_SECONDS=0
 WINDOWED=0
 ACTION="launch"
@@ -29,11 +33,14 @@ usage() {
   cat <<'EOF'
 Usage: mote [options]
 
+  --hdmi                Launch fullscreen on the HDMI display
   --toggle              Toggle (close if open, otherwise launch)
-  --close               Close the Mote window
+  --close               Close the Mote window (main/3.5" profile)
+  --toggle-hdmi         Toggle the HDMI Mote window
+  --close-hdmi          Close the HDMI Mote window
   --screensaver         Launch using the screensaver profile
   --close-screensaver   Close the screensaver window
-  --profile NAME        Chromium profile name (default: main)
+  --profile NAME        Chromium profile name
   --wait N              Wait up to N seconds for the server
   --windowed            Launch windowed instead of kiosk/fullscreen
   -h, --help            Show this help
@@ -44,7 +51,10 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --toggle) ACTION="toggle" ;;
     --close) ACTION="close" ;;
-    --screensaver) PROFILE_NAME="screensaver" ;;
+    --hdmi) TARGET_HDMI=1 ;;
+    --toggle-hdmi) PROFILE_NAME="hdmi"; ACTION="toggle" ;;
+    --close-hdmi) PROFILE_NAME="hdmi"; ACTION="close" ;;
+    --screensaver) PROFILE_NAME="screensaver"; TARGET_HDMI=1 ;;
     --close-screensaver) PROFILE_NAME="screensaver"; ACTION="close" ;;
     --profile)
       PROFILE_NAME="${2:?--profile needs a name}"
@@ -64,6 +74,14 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+if [ -z "$PROFILE_NAME" ]; then
+  if [ "$TARGET_HDMI" -eq 1 ]; then
+    PROFILE_NAME="hdmi"
+  else
+    PROFILE_NAME="main"
+  fi
+fi
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/pi4agent-mote"
 PROFILE_DIR="$HOME/.config/pi4agent-mote-$PROFILE_NAME"
@@ -183,7 +201,12 @@ fi
 # output so Chromium opens there (SPI-1 for main Mote, HDMI for screensaver).
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] \
    && command -v wlrctl >/dev/null 2>&1 && command -v wlr-randr >/dev/null 2>&1; then
-  MOVE=$(wlr-randr --json 2>/dev/null | MOTE_TARGET="$PROFILE_NAME" python3 -c '
+  if [ "$TARGET_HDMI" -eq 1 ] || [ "$PROFILE_NAME" = "screensaver" ]; then
+    MOTE_TARGET="hdmi"
+  else
+    MOTE_TARGET="device"
+  fi
+  MOVE=$(wlr-randr --json 2>/dev/null | MOTE_TARGET="$MOTE_TARGET" python3 -c '
 import json, os, sys
 try:
     outputs = [o for o in json.load(sys.stdin) if o.get("enabled")]
@@ -191,8 +214,8 @@ except Exception:
     sys.exit(0)
 if len(outputs) < 2:
     sys.exit(0)
-want_screensaver = os.environ.get("MOTE_TARGET", "main") == "screensaver"
-if want_screensaver:
+want_hdmi = os.environ.get("MOTE_TARGET", "device") == "hdmi"
+if want_hdmi:
     cand = [o for o in outputs if str(o.get("name", "")).startswith("HDMI")]
 else:
     cand = [o for o in outputs if not str(o.get("name", "")).startswith("HDMI")]
@@ -213,8 +236,7 @@ dy = 0
 if ys and ty != min(ys):
     dy = 10000 if ty > min(ys) else -10000
 if dx == 0 and dy == 0:
-    # Prefer top-left/top-right corner of the target when positions tie.
-    dx = 10000 if not want_screensaver else -10000
+    dx = 10000 if not want_hdmi else -10000
     dy = -10000
 print(dx, dy)
 ' 2>/dev/null || true)

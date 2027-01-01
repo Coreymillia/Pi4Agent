@@ -82,6 +82,18 @@ timeout) opened Mote on HDMI while main stayed on SPI-1, survived virtual pointe
 resume, and closed only screensaver on simulated real resume. Screenshots of both
 outputs verified.
 
+Desktop icon fix:
+- PCManFM showed "This text file 'Mote' seems to be an executable script" because
+  `pcmanfm-pi` statically bundles libfm and reads `quick_exec` from the user's
+  `~/.config/pcmanfm/default/pcmanfm.conf` (not libfm.conf). Created user copy
+  from `/etc/xdg/pcmanfm/default/pcmanfm.conf` with `quick_exec=1` under [config].
+- Desktop icon now runs `mote --hdmi --wait 10`: new `--hdmi` flag uses a separate
+  `hdmi` Chromium profile and targets HDMI-A-1; `--close-hdmi` / `--toggle-hdmi`
+  added; Super+H toggles HDMI Mote. Main profile still targets SPI-1.
+- Tested by virtual double-click on desktop icon: Mote opens on HDMI while main
+  remains on SPI-1; no popup; `mote --close-hdmi` returns to desktop.
+- Installer updated to configure quick_exec in pcmanfm.conf and libfm.conf.
+
 ---
 
 # Resume Notes — morning session
