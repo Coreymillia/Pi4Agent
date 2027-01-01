@@ -164,6 +164,13 @@ models from the UI restarts `llama-server` with the new GGUF.
   top-out loses.
 - Starts directly as a player-vs-CPU game when opened; **Restart** / **Play
   again** resets the round in the selected mode. Closing stops the loop.
+- T-spin detection is enabled; a successful T-spin flash updates the header to
+  `T-SPIN!` and adds +1 garbage in Attack mode.
+- **Performance / lag:** opening any game overlay pauses background Mote thoughts
+  and trivia generation (game activity heartbeat via `/api/game/active`) so
+  llama-server stops competing with Chromium; they resume after all game
+  overlays close. The stale screensaver Chromium process can also be closed
+  with `mote --close-screensaver` to free CPU.
 - **Keyboard:** ←/→ move, ↑ or Space hard drop, ↓ soft drop, X rotate CW, Z
   rotate CCW, C hold, Enter play again; Escape closes the overlay.
 - **Controller (Gamepad API):** HORI pad via USB or Bluetooth: D-pad/left stick
@@ -174,7 +181,9 @@ models from the UI restarts `llama-server` with the new GGUF.
 - **Guest page:** shows touch controls (move, soft/hard drop, rotate, hold).
 - Bluetooth note: controller is paired/trusted as `HORI Wireless Controller
   Light` (`D0:27:9D:A7:45:6D`). Plugging in USB switches it to USB/xpad mode
-  and drops Bluetooth; unplug USB to use it wirelessly.
+  and drops Bluetooth; unplug USB to use it wirelessly. Both USB and Bluetooth
+  expose the same Gamepad API controls, so if one feels laggy compare the other
+  while checking Pi CPU load (`top` / `/api/mote/state`).
 
 ## Mote (autonomous presence) — `/mote`
 

@@ -75,6 +75,9 @@
   };
 
   const sessionId = getSessionId();
+  const gameActivityId = `game-${sessionId}`.slice(0, 64);
+  let lastGameActivity = false;
+  let lastGameActivitySent = 0;
 
   let motePayload = null;
   let history = [];
@@ -877,6 +880,34 @@
     if (els.gamesOverlay) els.gamesOverlay.classList.add("hidden");
   }
 
+  function anyGameOpen() {
+    return Boolean(
+      (window.TypingGame && TypingGame.isOpen()) ||
+        (window.TriviaGame && TriviaGame.isOpen()) ||
+        (window.TetrisGame && TetrisGame.isOpen())
+    );
+  }
+
+  function syncGameActivity(force = false) {
+    const active = anyGameOpen();
+    const now = Date.now();
+    if (
+      !force &&
+      active === lastGameActivity &&
+      (!active || now - lastGameActivitySent < 10000)
+    ) {
+      return;
+    }
+    lastGameActivity = active;
+    lastGameActivitySent = now;
+    fetch("/api/game/active", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: gameActivityId, active }),
+      keepalive: !active,
+    }).catch(() => {});
+  }
+
   function bindEvents() {
     els.gamesBtn.addEventListener("click", openGames);
     els.gamesClose.addEventListener("click", closeGames);
@@ -886,14 +917,17 @@
     els.gameTypingBtn.addEventListener("click", () => {
       closeGames();
       if (window.TypingGame) TypingGame.open();
+      syncGameActivity(true);
     });
     els.gameTriviaBtn.addEventListener("click", () => {
       closeGames();
       if (window.TriviaGame) TriviaGame.open();
+      syncGameActivity(true);
     });
     els.gameTetrisBtn.addEventListener("click", () => {
       closeGames();
       if (window.TetrisGame) TetrisGame.open();
+      syncGameActivity(true);
     });
     els.talkBtn.addEventListener("click", openChat);
     els.chatClose.addEventListener("click", closeChat);
@@ -927,6 +961,19 @@
     });
 
     window.addEventListener("pagehide", () => {
+      if (lastGameActivity) {
+        try {
+          navigator.sendBeacon(
+            "/api/game/active",
+            new Blob(
+              [JSON.stringify({ session_id: gameActivityId, active: false })],
+              { type: "application/json" }
+            )
+          );
+        } catch (_) {
+          /* ignore */
+        }
+      }
       if (els.deleteChatCheckbox.checked) {
         try {
           const blob = new Blob(
@@ -946,6 +993,7 @@
     applyScene("classic");
     updateClock();
     setInterval(updateClock, 2000);
+    setInterval(() => syncGameActivity(), 1000);
     if (window.TypingGame) {
       TypingGame.init({
         randomUrl: "/api/guest/messages/random",

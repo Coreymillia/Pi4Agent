@@ -186,9 +186,33 @@ class ModelManager:
         self._started_at: str | None = None
         self._switch_seconds: float | None = None
         self.inference_lock = threading.Lock()
+        self._game_lock = threading.Lock()
+        self._game_sessions: dict[str, float] = {}
         self.mote = None
         self.guest = None
         self.trivia = None
+
+    # ---- game activity (pauses background AI while a game is open) -------
+
+    def touch_game_session(self, session_id: str, active: bool = True) -> None:
+        sid = str(session_id or "local")
+        now = time.time()
+        with self._game_lock:
+            for key, expires in list(self._game_sessions.items()):
+                if expires <= now:
+                    self._game_sessions.pop(key, None)
+            if active:
+                self._game_sessions[sid] = now + 25.0
+            else:
+                self._game_sessions.pop(sid, None)
+
+    def games_active(self) -> bool:
+        now = time.time()
+        with self._game_lock:
+            for key, expires in list(self._game_sessions.items()):
+                if expires <= now:
+                    self._game_sessions.pop(key, None)
+            return bool(self._game_sessions)
 
     # ---- model paths / inspection -------------------------------------
 
@@ -561,6 +585,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             if path.startswith("/api/") and not (
                 path.startswith("/api/guest/")
                 or path.startswith("/api/trivia/")
+                or path.startswith("/api/game/")
                 or path == "/api/typing/scores"
             ):
                 self._send_json(403, {"error": "guest mode"})
@@ -1120,6 +1145,20 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             200, {"ok": True, "entry": entry, "scores": guest.typing_scores(10)}
         )
 
+    def _handle_game_active(self) -> None:
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id")) or "local"
+        active = bool(body.get("active", True))
+        self.manager.touch_game_session(session_id, active)
+        self._send_json(
+            200,
+            {"ok": True, "active": active, "games_active": self.manager.games_active()},
+        )
+
     def _handle_trivia_session(self) -> None:
         trivia = getattr(self.manager, "trivia", None)
         if trivia is None:
@@ -1192,6 +1231,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         if guest_client and path.startswith("/api/") and not (
             path.startswith("/api/guest/")
             or path.startswith("/api/trivia/")
+            or path.startswith("/api/game/")
             or path == "/api/typing/scores"
         ):
             self._send_json(403, {"error": "guest mode"})
@@ -1221,6 +1261,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_guest_chat_delete()
         elif path == "/api/typing/scores":
             self._handle_typing_score_post()
+        elif path == "/api/game/active":
+            self._handle_game_active()
         elif path == "/api/trivia/session":
             self._handle_trivia_session()
         elif path == "/api/trivia/answer":

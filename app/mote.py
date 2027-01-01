@@ -1108,6 +1108,12 @@ class MoteEngine:
                 self._wait_for_wake(5.0)
                 continue
 
+            active_games = getattr(self.manager, "games_active", None)
+            if callable(active_games) and active_games():
+                # Keep the UI responsive while a game overlay is being played.
+                self._wait_for_wake(3.0)
+                continue
+
             if not force and time.monotonic() < self._next_think_at:
                 wait = min(self._next_think_at - time.monotonic(), 5.0)
                 self._wait_for_wake(max(0.1, wait))

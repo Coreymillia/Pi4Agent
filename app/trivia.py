@@ -295,10 +295,16 @@ class TriviaService:
                 self._wait(5.0)
                 continue
 
-            game_active = self._game_active()
+            own_trivia_active = self._game_active()
+            any_game = (
+                self.manager.games_active()
+                if hasattr(self.manager, "games_active")
+                else own_trivia_active
+            )
             unused = self.store.unused_count()
-            if game_active and unused > 0:
-                # Do not compete with an active game that already has questions.
+            if any_game and not (own_trivia_active and unused == 0):
+                # Pause background generation while any game is being played
+                # (except an empty trivia bank needs one emergency question).
                 self._wait(3.0)
                 continue
 

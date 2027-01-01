@@ -63,6 +63,7 @@
   let els = null;
   let ctx = null;
   let layout = null;
+  let canvasMetrics = null;
   let running = false;
   let raf = 0;
   let lastTime = 0;
@@ -73,6 +74,7 @@
   let gpPrevButtons = {};
   let gpPrevStickUp = false;
   let lastGamepadName = null;
+  let lastHeaderStatus = "";
 
   const game = {
     mode: "playing",
@@ -116,6 +118,15 @@
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
   }
+
+  const BLOCK_STYLE = PIECE_COLORS.map((c) => ({
+    main: rgb(c),
+    light: rgb(shade(c, 1.3)),
+    dark: rgb(shade(c, 0.55)),
+    dim: rgb(shade(c, 0.55)),
+    ghostFill: rgb(c, 0.22),
+    ghostStroke: rgb(c, 0.75),
+  }));
 
   // ---- player logic (ported from SystemScreensavers/savers/tetris_vs_cpu.py) ----
 
@@ -579,6 +590,9 @@
       document.addEventListener("keyup", onKeyUp);
       window.addEventListener("blur", clearHeld);
       window.addEventListener("pagehide", clearHeld);
+      window.addEventListener("resize", () => {
+        canvasMetrics = null;
+      });
     }
     return result;
   }
@@ -594,12 +608,17 @@
 
   function updateHeader() {
     if (!els) return;
+    let statusText = "PLAYING";
     if (game.mode === "gameover") {
-      els.status.textContent = game.humanWon ? "YOU WIN" : "GAME OVER";
+      statusText = game.humanWon ? "YOU WIN" : "GAME OVER";
       els.playBtn.textContent = "Play again";
     } else {
-      els.status.textContent = "PLAYING";
+      if (game.human && game.human.tspinFlash > 0) statusText = "T-SPIN!";
       els.playBtn.textContent = "Restart";
+    }
+    if (statusText !== lastHeaderStatus) {
+      lastHeaderStatus = statusText;
+      els.status.textContent = statusText;
     }
     if (els.modeNormal && els.modeAttack) {
       els.modeNormal.classList.toggle("active", game.variant === "normal");
@@ -870,20 +889,24 @@
     };
   }
 
-  function drawBlock(x, y, size, color, dim = false) {
-    const fill = dim ? shade(color, 0.55) : color;
-    ctx.fillStyle = rgb(fill);
+  function blockStyle(type) {
+    return BLOCK_STYLE[type] || BLOCK_STYLE[GARBAGE_TYPE];
+  }
+
+  function drawBlock(x, y, size, type, dim = false) {
+    const style = blockStyle(type);
+    ctx.fillStyle = dim ? style.dim : style.main;
     ctx.fillRect(x, y, size, size);
     if (size >= 4) {
       const bevel = Math.max(1, Math.floor(size / 10));
-      ctx.strokeStyle = rgb(shade(fill, 1.3));
+      ctx.strokeStyle = style.light;
       ctx.lineWidth = bevel;
       ctx.beginPath();
       ctx.moveTo(x + bevel / 2, y + size - bevel / 2);
       ctx.lineTo(x + bevel / 2, y + bevel / 2);
       ctx.lineTo(x + size - bevel / 2, y + bevel / 2);
       ctx.stroke();
-      ctx.strokeStyle = rgb(shade(fill, 0.55));
+      ctx.strokeStyle = style.dark;
       ctx.beginPath();
       ctx.moveTo(x + bevel / 2, y + size - bevel / 2);
       ctx.lineTo(x + size - bevel / 2, y + size - bevel / 2);
@@ -892,10 +915,11 @@
     }
   }
 
-  function drawGhost(x, y, size, color) {
-    ctx.fillStyle = rgb(color, 0.22);
+  function drawGhost(x, y, size, type) {
+    const style = blockStyle(type);
+    ctx.fillStyle = style.ghostFill;
     ctx.fillRect(x, y, size, size);
-    ctx.strokeStyle = rgb(color, 0.75);
+    ctx.strokeStyle = style.ghostStroke;
     ctx.lineWidth = Math.max(1, Math.floor(size / 10));
     ctx.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
   }
@@ -931,7 +955,7 @@
       for (let c = 0; c < COLS; c += 1) {
         const type = player.board[r][c];
         if (type !== null) {
-          drawBlock(bx + c * cell, by + r * cell, cell, PIECE_COLORS[type]);
+          drawBlock(bx + c * cell, by + r * cell, cell, type);
         }
       }
     }
@@ -939,26 +963,24 @@
     if (showGhost && player.current !== null && !player.gameOver) {
       const p = player.current;
       const gy = player.ghostY();
-      const color = PIECE_COLORS[p.type];
       for (let i = 0; i < 4; i += 1) {
         const cellPos = pieceCell(p.type, p.rotation, i);
         const cx = p.x + cellPos[0];
         const cy = gy + cellPos[1];
         if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS && cy !== p.y + cellPos[1]) {
-          drawGhost(bx + cx * cell, by + cy * cell, cell, color);
+          drawGhost(bx + cx * cell, by + cy * cell, cell, p.type);
         }
       }
     }
 
     if (player.current !== null && !player.gameOver) {
       const p = player.current;
-      const color = PIECE_COLORS[p.type];
       for (let i = 0; i < 4; i += 1) {
         const cellPos = pieceCell(p.type, p.rotation, i);
         const cx = p.x + cellPos[0];
         const cy = p.y + cellPos[1];
         if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS) {
-          drawBlock(bx + cx * cell, by + cy * cell, cell, color);
+          drawBlock(bx + cx * cell, by + cy * cell, cell, p.type);
         }
       }
     }
@@ -1006,9 +1028,8 @@
     const pieceH = hCells * pc;
     const ox = rect.x + (rect.w - pieceW) / 2;
     const oy = rect.y + (rect.h - pieceH) / 2;
-    const color = PIECE_COLORS[type];
     for (const c of cells) {
-      drawBlock(ox + (c[0] - minX) * pc, oy + (c[1] - minY) * pc, pc, color, dim);
+      drawBlock(ox + (c[0] - minX) * pc, oy + (c[1] - minY) * pc, pc, type, dim);
     }
   }
 
@@ -1164,24 +1185,28 @@
 
   function draw() {
     if (!els || !els.canvas) return;
-    const rect = els.canvas.getBoundingClientRect();
-    if (rect.width < 2 || rect.height < 2) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const pw = Math.max(1, Math.round(rect.width * dpr));
-    const ph = Math.max(1, Math.round(rect.height * dpr));
-    if (els.canvas.width !== pw || els.canvas.height !== ph) {
-      els.canvas.width = pw;
-      els.canvas.height = ph;
+    if (!canvasMetrics) {
+      const rect = els.canvas.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const pw = Math.max(1, Math.round(rect.width * dpr));
+      const ph = Math.max(1, Math.round(rect.height * dpr));
+      if (els.canvas.width !== pw || els.canvas.height !== ph) {
+        els.canvas.width = pw;
+        els.canvas.height = ph;
+      }
+      canvasMetrics = { width: rect.width, height: rect.height, dpr };
     }
+    const { width: canvasWidth, height: canvasHeight, dpr } = canvasMetrics;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    layout = computeLayout(rect.width, rect.height);
+    layout = computeLayout(canvasWidth, canvasHeight);
 
     // Background gradient
-    const grad = ctx.createLinearGradient(0, 0, 0, rect.height);
+    const grad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
     grad.addColorStop(0, rgb(BG_TOP));
     grad.addColorStop(1, rgb(BG_BOTTOM));
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, rect.width, rect.height);
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
     if (layout.compact) drawCompact();
     else drawSidePanels();
@@ -1220,6 +1245,12 @@
         checkGameOver();
       }
     }
+    if (
+      (game.mode === "playing" && game.human && game.human.tspinFlash > 0) ||
+      lastHeaderStatus === "T-SPIN!"
+    ) {
+      updateHeader();
+    }
     draw();
     raf = requestAnimationFrame(frame);
   }
@@ -1244,6 +1275,7 @@
   function open() {
     buildDOM();
     els.overlay.classList.remove("hidden");
+    canvasMetrics = null;
     updateHeader();
     startGame();
     startLoop();

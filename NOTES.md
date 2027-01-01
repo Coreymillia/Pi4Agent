@@ -445,3 +445,27 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   screen in Attack mode for controller testing. Controller label uses compact
   `PAD HORI` (no emoji); when controller is asleep/off shows `Keyboard`.
 - Bumped `tetris.css?v=2`, `tetris.js?v=2`; updated README and Tetris screenshot.
+
+### Tetris lag fix + T-spin feedback
+
+- Diagnosis: controller was actually on USB (`HORI Wireless Controller Lite`,
+  `/dev/input/event8/js0`); Bluetooth showed Connected: no while USB connected.
+  Pi loadavg ~7.7 with llama-server ~135% CPU (background trivia + Mote thoughts)
+  and Chromium GPU processes ~64% + renderer; temp 63.7°C, throttled=0x0.
+  Lag was CPU contention, not Bluetooth. Both USB and BT use the same Gamepad
+  API path.
+- Added generic game activity heartbeat: host pages (local + guest) POST
+  `/api/game/active` while Typing/Trivia/Tetris overlays are open (every ~10s,
+  with `sendBeacon` on pagehide), guest allowed under `/api/game/`. Server
+  `ModelManager` tracks 25s sessions; MoteEngine loop and TriviaService pause
+  background generation while any game is active (except trivia emergency when
+  bank empty). Verified: after a thought already in progress finished, no new
+  Mote thought/trivia generation started while Tetris stayed open; resumes when
+  closed.
+- Tetris perf: precomputed block color styles (no per-block shade allocations),
+  cached canvas metrics (no per-frame getBoundingClientRect), invalidated on
+  resize. T-spin detection verified in Node (isTSpin true + tspinFlash 1.4);
+  header now shows `T-SPIN!` while `tspinFlash` is active; T-spin adds +1
+  garbage in Attack mode. Killed stale screensaver Chromium process (was using
+  CPU/GPU) during testing; use `mote --close-screensaver` if left running.
+- Bumped `mote.js?v=13`, `guest.js?v=8`, `tetris.js?v=3`.

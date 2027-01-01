@@ -140,6 +140,9 @@
   let lastWindowWeatherSig = "";
   let wasMoodHeld = false;
   let initialized = false;
+  const gameActivityId = `mote-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  let lastGameActivity = false;
+  let lastGameActivitySent = 0;
 
   const MONTHS = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -1442,6 +1445,34 @@
     if (els.gamesOverlay) els.gamesOverlay.classList.add("hidden");
   }
 
+  function anyGameOpen() {
+    return Boolean(
+      (window.TypingGame && TypingGame.isOpen()) ||
+        (window.TriviaGame && TriviaGame.isOpen()) ||
+        (window.TetrisGame && TetrisGame.isOpen())
+    );
+  }
+
+  function syncGameActivity(force = false) {
+    const active = anyGameOpen();
+    const now = Date.now();
+    if (
+      !force &&
+      active === lastGameActivity &&
+      (!active || now - lastGameActivitySent < 10000)
+    ) {
+      return;
+    }
+    lastGameActivity = active;
+    lastGameActivitySent = now;
+    fetch("/api/game/active", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: gameActivityId, active }),
+      keepalive: !active,
+    }).catch(() => {});
+  }
+
   function bindEvents() {
     els.stage.addEventListener("pointerdown", (event) => {
       if (event.button !== undefined && event.button !== 0) return;
@@ -1473,14 +1504,17 @@
     els.gameTypingBtn.addEventListener("click", () => {
       closeGames();
       if (window.TypingGame) TypingGame.open();
+      syncGameActivity(true);
     });
     els.gameTriviaBtn.addEventListener("click", () => {
       closeGames();
       if (window.TriviaGame) TriviaGame.open();
+      syncGameActivity(true);
     });
     els.gameTetrisBtn.addEventListener("click", () => {
       closeGames();
       if (window.TetrisGame) TetrisGame.open();
+      syncGameActivity(true);
     });
     els.settingsBtn.addEventListener("click", openSettings);
     els.fullscreenBtn.addEventListener("click", toggleFullscreen);
@@ -1557,6 +1591,21 @@
     applyScene("classic");
     updateClock();
     setInterval(updateClock, 2000);
+    setInterval(() => syncGameActivity(), 1000);
+    window.addEventListener("pagehide", () => {
+      if (!lastGameActivity) return;
+      try {
+        navigator.sendBeacon(
+          "/api/game/active",
+          new Blob(
+            [JSON.stringify({ session_id: gameActivityId, active: false })],
+            { type: "application/json" }
+          )
+        );
+      } catch (_) {
+        /* ignore */
+      }
+    });
     populateTimeOptions(els.cfgSleepStart);
     populateTimeOptions(els.cfgSleepEnd);
     if (window.TypingGame) {
