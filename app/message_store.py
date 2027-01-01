@@ -305,7 +305,12 @@ class MessageStore:
 
     # ---- reading --------------------------------------------------------
 
-    def random_thought(self, exclude_id: int | None = None) -> dict | None:
+    def random_thought(
+        self,
+        exclude_id: int | None = None,
+        min_len: int = 0,
+        max_len: int = 0,
+    ) -> dict | None:
         with self._lock:
             entries: list[tuple[Path, int]] = []
             for seg in self.segments:
@@ -320,7 +325,7 @@ class MessageStore:
             if total_weight <= 0:
                 return None
 
-            for _ in range(8):
+            for _ in range(10):
                 roll = random.random() * total_weight
                 acc = 0
                 chosen = entries[-1][0]
@@ -336,13 +341,19 @@ class MessageStore:
                     continue
                 if not lines:
                     continue
-                for _ in range(8):
+                for _ in range(40):
                     try:
                         rec = json.loads(random.choice(lines))
                     except json.JSONDecodeError:
                         continue
-                    if rec.get("kind") == "thought" and rec.get("id") != exclude_id:
-                        return rec
+                    if rec.get("kind") != "thought" or rec.get("id") == exclude_id:
+                        continue
+                    text = str(rec.get("thought") or "")
+                    if min_len and len(text) < min_len:
+                        continue
+                    if max_len and len(text) > max_len:
+                        continue
+                    return rec
             return None
 
     def get_messages(

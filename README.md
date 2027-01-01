@@ -47,6 +47,35 @@ models from the UI restarts `llama-server` with the new GGUF.
 - Python 3 (present on Debian/Raspberry Pi OS) and `curl`.
 - Models downloaded with `scripts/download-models.py`.
 
+## WiFi Guest AP and `/guest` web app
+
+- Dedicated USB dongle **wlan1** (Alfa AWUS036ACM / MediaTek MT7612U, `mt76x2u`)
+  broadcasts open SSID **`MOTEGuestWiFi`** on 2.4 GHz channel 6.
+- Onboard **wlan0** stays connected to home WiFi for internet (NWS/Wiki/Quotes).
+- NetworkManager `ipv4.method shared` provides DHCP/NAT; gateway is
+  **`10.42.0.1`** (`http://10.42.0.1:8000`).
+- AP management helper: `sudo pi4agent-ap status|up|down|recreate`
+  (`scripts/guest-ap.sh`). The connection autoconnects on boot.
+- Clients on `10.42.0.0/24` (configurable `PI4AGENT_GUEST_CIDRS`) are sent to
+  `/guest`; admin/settings APIs are blocked (403) for them. Guest app endpoints
+  live under `/api/guest/*` and `/api/typing/scores`.
+- Guest page mirrors Mote (thoughts, random replay, weather) with header
+  **Typing Game** + **Talk**, a visitor counter, and a **Guestbook** section at
+  the bottom. No settings/sleep/exit controls are exposed.
+- Guest chat history is stored per browser session in `data/guest.db`; the
+  **Delete chat history on close** checkbox next to the chat input deletes that
+  session's chat turns when the chat panel or tab closes.
+
+## Typing Speed Test game
+
+- Header **Typing** button on local Mote (and **Typing Game** on `/guest`) opens
+  the shared typing overlay.
+- Uses a random archived Mote thought (filtered to a sensible length), tracks
+  live WPM / accuracy / time, and shows top scores from `data/guest.db`.
+- Scores saved through `GET/POST /api/typing/scores` (`source: local|guest`).
+- Local Mote Escape closes the typing overlay first; guest Escape closes typing
+  or chat.
+
 ## Mote (autonomous presence) — `/mote`
 
 V1 of the art-piece mode, adapted from DaliCam's AutoBot to run on the local
@@ -229,6 +258,13 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/mote/messages/random?exclude_id=` | Random archived thought for replay |
 | `POST` | `/api/mote/chatlog` | Append a Mote Talk message (`role`, `content`) to archive |
 | `POST` | `/api/mote/close-window` | Close a Mote window by profile (`main`/`hdmi`/`screensaver`) |
+| `GET` | `/api/guest/state` | Public read-only Mote state for guest page |
+| `GET` | `/api/guest/messages/random` | Random archived thought for guest replay/typing |
+| `POST` | `/api/guest/visit` | Record guest visitor session/count |
+| `GET/POST` | `/api/guest/guestbook` | List/sign guestbook |
+| `GET/POST` | `/api/guest/chat` | Load guest chat history / stream guest chat |
+| `POST` | `/api/guest/chat/delete` | Delete a guest session's chat history |
+| `GET/POST` | `/api/typing/scores` | Typing game top scores / save score |
 
 ## Project layout
 
@@ -241,7 +277,8 @@ Pi4Agent/
 │   ├── mote.py            # Mote presence engine (prompt, state, loop, sleep)
 │   ├── feeds.py           # NWS weather cache + Wikipedia/quote fetchers
 │   ├── message_store.py   # segmented archive with GB limit/pruning
-│   └── static/            # chat UI + mote.html/mote.css/mote.js
+│   ├── guest_store.py     # SQLite: visitors, guestbook, guest chats, scores
+│   └── static/            # chat/mote/guest pages + typing.js/typing.css
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi
@@ -250,7 +287,8 @@ Pi4Agent/
 │   ├── mote-autostart.sh      # launch Mote on non-HDMI display at login
 │   ├── mote-screensaver.py    # swayidle controller for HDMI Mote screensaver
 │   ├── mote-screensaver-resume.sh
-│   └── hat.sh                 # enable/disable 3.5" SPI overlay
+│   ├── hat.sh                 # enable/disable 3.5" SPI overlay
+│   └── guest-ap.sh            # MOTEGuestWiFi AP status/up/down/recreate
 ├── deploy/
 │   └── pi4agent.service   # optional systemd unit
 └── models.json            # model manifest (single source of truth)

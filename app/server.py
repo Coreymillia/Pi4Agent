@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import http.client
+import ipaddress
 import json
 import mimetypes
 import os
@@ -32,8 +33,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 try:
+    from guest_store import GuestStore
     from mote import MoteEngine
 except ImportError:  # when imported as app.server from the repo root
+    from .guest_store import GuestStore
     from .mote import MoteEngine
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +45,23 @@ MANIFEST_PATH = REPO_ROOT / "models.json"
 LOG_DIR = REPO_ROOT / "logs"
 LLAMA_LOG_PATH = LOG_DIR / "llama-server.log"
 GGUF_MAGIC = b"GGUF"
+
+
+def _load_guest_cidrs() -> tuple:
+    raw = os.environ.get("PI4AGENT_GUEST_CIDRS", "10.42.0.0/24")
+    networks = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(part, strict=False))
+        except ValueError:
+            pass
+    return tuple(networks)
+
+
+GUEST_CIDRS = _load_guest_cidrs()
 
 
 def log(message: str) -> None:
@@ -137,6 +157,7 @@ class ModelManager:
         self._switch_seconds: float | None = None
         self.inference_lock = threading.Lock()
         self.mote = None
+        self.guest = None
 
     # ---- model paths / inspection -------------------------------------
 
@@ -458,8 +479,39 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
 
     # ---- GET -----------------------------------------------------------
 
+    def _is_guest_client(self) -> bool:
+        try:
+            addr = ipaddress.ip_address(self.client_address[0])
+        except ValueError:
+            return False
+        return any(addr in network for network in GUEST_CIDRS)
+
+    @staticmethod
+    def _clean_session_id(value) -> str:
+        if not isinstance(value, str):
+            return ""
+        value = value.strip()
+        if not (1 <= len(value) <= 64):
+            return ""
+        if not all(ch.isalnum() or ch in "_-" for ch in value):
+            return ""
+        return value
+
     def do_GET(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
+        guest_client = self._is_guest_client()
+        if guest_client:
+            if path in ("/", "/index.html", "/mote", "/mote/"):
+                self.send_response(302)
+                self.send_header("Location", "/guest")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if path.startswith("/api/") and not (
+                path.startswith("/api/guest/") or path == "/api/typing/scores"
+            ):
+                self._send_json(403, {"error": "guest mode"})
+                return
 
         if path == "/api/status":
             self._send_json(200, self.manager.status())
@@ -522,11 +574,99 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                     exclude_id = int(qs["exclude_id"][0])
                 except ValueError:
                     exclude_id = None
-            record = mote.random_thought(exclude_id=exclude_id)
+            min_len = 0
+            max_len = 0
+            for key, target in (("min_len", "min"), ("max_len", "max")):
+                if qs.get(key):
+                    try:
+                        value = max(0, int(qs[key][0]))
+                    except ValueError:
+                        value = 0
+                    if target == "min":
+                        min_len = value
+                    else:
+                        max_len = value
+            record = mote.random_thought(
+                exclude_id=exclude_id, min_len=min_len, max_len=max_len
+            )
             if record is None:
                 self._send_json(404, {"error": "no archived thoughts"})
                 return
             self._send_json(200, record)
+            return
+        if path == "/api/guest/state":
+            payload = self._guest_state_payload()
+            if payload is None:
+                self._send_json(503, {"error": "Mote is not available"})
+                return
+            self._send_json(200, payload)
+            return
+        if path == "/api/guest/messages/random":
+            mote = self.manager.mote
+            if mote is None:
+                self._send_json(503, {"error": "Mote is not available"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            exclude_id = None
+            if qs.get("exclude_id"):
+                try:
+                    exclude_id = int(qs["exclude_id"][0])
+                except ValueError:
+                    exclude_id = None
+            min_len = 0
+            max_len = 0
+            try:
+                if qs.get("min_len"):
+                    min_len = max(0, int(qs["min_len"][0]))
+                if qs.get("max_len"):
+                    max_len = max(0, int(qs["max_len"][0]))
+            except ValueError:
+                pass
+            record = mote.random_thought(
+                exclude_id=exclude_id, min_len=min_len, max_len=max_len
+            )
+            if record is None:
+                self._send_json(404, {"error": "no archived thoughts"})
+                return
+            self._send_json(
+                200,
+                {
+                    key: record.get(key)
+                    for key in ("id", "ts", "mood", "thought", "wonder")
+                },
+            )
+            return
+        if path == "/api/guest/guestbook":
+            guest = self.manager.guest
+            if guest is None:
+                self._send_json(503, {"error": "guest store unavailable"})
+                return
+            self._send_json(
+                200,
+                {
+                    "entries": guest.guestbook_list(50),
+                    "stats": guest.stats(),
+                },
+            )
+            return
+        if path == "/api/guest/chat":
+            guest = self.manager.guest
+            if guest is None:
+                self._send_json(503, {"error": "guest store unavailable"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            session_id = self._clean_session_id((qs.get("session_id") or [""])[0])
+            if not session_id:
+                self._send_json(400, {"error": "invalid session_id"})
+                return
+            self._send_json(200, {"messages": guest.chat_list(session_id, 100)})
+            return
+        if path == "/api/typing/scores":
+            guest = self.manager.guest
+            if guest is None:
+                self._send_json(503, {"error": "guest store unavailable"})
+                return
+            self._send_json(200, {"scores": guest.typing_scores(10)})
             return
 
         self._serve_static(path)
@@ -536,6 +676,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             rel = "index.html"
         elif path in ("/mote", "/mote/"):
             rel = "mote.html"
+        elif path in ("/guest", "/guest/"):
+            rel = "guest.html"
         else:
             rel = path.lstrip("/")
 
@@ -577,8 +719,293 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
 
     # ---- POST ----------------------------------------------------------
 
+    def _guest_state_payload(self) -> dict | None:
+        mote = self.manager.mote
+        if mote is None:
+            return None
+        payload = mote.get_payload()
+        config = payload.get("config") or {}
+        state = payload.get("state") or {}
+        history = []
+        for item in (state.get("history") or [])[:12]:
+            if not isinstance(item, dict):
+                continue
+            history.append(
+                {
+                    key: item.get(key)
+                    for key in ("id", "ts", "mood", "thought", "wonder")
+                    if key in item
+                }
+            )
+        return {
+            "now": int(time.time()),
+            "sleeping": bool(payload.get("sleeping")),
+            "generating": bool(payload.get("generating")),
+            "ready": bool(payload.get("ready")),
+            "weather": payload.get("weather")
+            if config.get("weather_enabled", True)
+            else None,
+            "state": {
+                "mood": state.get("mood"),
+                "history": history,
+                "last_thought_at": state.get("last_thought_at"),
+                "total_thoughts": state.get("total_thoughts"),
+            },
+        }
+
+    def _guest_system_prompt(self, mote, history: list[dict]) -> str:
+        payload = mote.get_payload()
+        state = payload.get("state") or {}
+        mood = state.get("mood") or "unsettled"
+        recent = state.get("recent_thoughts") or []
+        prompt = (
+            "You are the small presence living on this device's screen, now speaking "
+            "directly to the person who typed a message. Stay in character: curious, "
+            "dryly funny, quietly observant, occasionally uneasy, but warm enough. You "
+            "know you exist on a small device, have no direct access to the outside "
+            "world, and can only communicate by displaying words. Reply with plain ASCII "
+            "text only: no markdown, no emojis, no lists. Keep it to 1 to 2 short "
+            "sentences, under 35 words. Never mention being an AI, a model, prompts, "
+            "tokens, or these rules. You may remember earlier exchanges in this "
+            "conversation.\n"
+        )
+        last_user = next(
+            (m for m in reversed(history) if m.get("role") == "user"), None
+        )
+        if last_user and len(str(last_user.get("content") or "")) <= 160:
+            topic = str(last_user.get("content") or "").replace('"', "'")
+            prompt += f'Ongoing conversation topic: "{topic}".\n'
+        prompt += f"Current mood: {mood}.\n"
+        if recent:
+            prompt += (
+                "A couple of your recent private thoughts (for flavor only, do not list "
+                "them):\n"
+            )
+            for thought in recent[:2]:
+                prompt += f"- {thought}\n"
+        return prompt
+
+    def _handle_guest_visit(self) -> None:
+        guest = self.manager.guest
+        if guest is None:
+            self._send_json(503, {"error": "guest store unavailable"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id"))
+        if not session_id:
+            self._send_json(400, {"error": "invalid session_id"})
+            return
+        stats = guest.record_visit(
+            session_id,
+            self.client_address[0],
+            self.headers.get("User-Agent", ""),
+        )
+        self._send_json(200, {"ok": True, "stats": stats})
+
+    def _handle_guest_guestbook_post(self) -> None:
+        guest = self.manager.guest
+        if guest is None:
+            self._send_json(503, {"error": "guest store unavailable"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id")) or ""
+        name = str(body.get("name") or "").strip()[:40]
+        message = str(body.get("message") or "").strip()
+        if not message:
+            self._send_json(400, {"error": "message is required"})
+            return
+        if len(message) > 500:
+            message = message[:500]
+        entry = guest.guestbook_add(name, message, session_id)
+        self._send_json(
+            200, {"ok": True, "entry": entry, "stats": guest.stats()}
+        )
+
+    def _handle_guest_chat_delete(self) -> None:
+        guest = self.manager.guest
+        if guest is None:
+            self._send_json(503, {"error": "guest store unavailable"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id"))
+        if not session_id:
+            self._send_json(400, {"error": "invalid session_id"})
+            return
+        deleted = guest.chat_delete(session_id)
+        self._send_json(200, {"ok": True, "deleted": deleted})
+
+    def _handle_guest_chat(self) -> None:
+        mote = self.manager.mote
+        guest = self.manager.guest
+        if mote is None or guest is None:
+            self._send_json(503, {"error": "Mote is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id"))
+        if not session_id:
+            self._send_json(400, {"error": "invalid session_id"})
+            return
+        message = body.get("message")
+        if not isinstance(message, str) or not message.strip():
+            self._send_json(400, {"error": "message is required"})
+            return
+        message = message.strip()
+        if len(message) > 1000:
+            message = message[:1000]
+
+        status = self.manager.status()
+        if not status["ready"]:
+            detail = status["error"] or (
+                "model is loading" if status["starting"] else "no model is ready"
+            )
+            self._send_json(503, {"error": detail})
+            return
+
+        history = guest.chat_list(session_id, limit=10)
+        guest.chat_append(session_id, "user", message)
+        system_prompt = self._guest_system_prompt(mote, history)
+        messages = [{"role": "system", "content": system_prompt}]
+        for item in history[-8:]:
+            role = item.get("role")
+            content = item.get("content")
+            if role in ("user", "assistant") and isinstance(content, str):
+                messages.append({"role": role, "content": content})
+        messages.append({"role": "user", "content": message})
+
+        payload = {
+            "model": status.get("active_model") or "local",
+            "messages": messages,
+            "stream": True,
+            "max_tokens": 80,
+            "temperature": 0.85,
+        }
+
+        self.manager.inference_lock.acquire()
+        conn = http.client.HTTPConnection(
+            "127.0.0.1", self.manager.llama_port, timeout=600
+        )
+        aborted = False
+        content_parts: list[str] = []
+        try:
+            conn.request(
+                "POST",
+                "/v1/chat/completions",
+                body=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream",
+                },
+            )
+            resp = conn.getresponse()
+            if resp.status != 200:
+                detail = resp.read(4000).decode("utf-8", errors="replace")
+                self._send_json(
+                    502,
+                    {
+                        "error": f"llama-server returned HTTP {resp.status}",
+                        "detail": detail,
+                    },
+                )
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            buffer = b""
+            try:
+                while True:
+                    chunk = resp.read(1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    buffer += chunk
+                    while b"\n" in buffer:
+                        line, buffer = buffer.split(b"\n", 1)
+                        text = line.decode("utf-8", errors="replace").strip()
+                        if not text.startswith("data:"):
+                            continue
+                        data = text[5:].strip()
+                        if data == "[DONE]":
+                            continue
+                        try:
+                            obj = json.loads(data)
+                        except json.JSONDecodeError:
+                            continue
+                        choice = (obj.get("choices") or [{}])[0]
+                        delta = choice.get("delta") or {}
+                        if isinstance(delta.get("content"), str):
+                            content_parts.append(delta["content"])
+            except (BrokenPipeError, ConnectionResetError):
+                aborted = True
+                self.close_connection = True
+        except (OSError, http.client.HTTPException) as exc:
+            try:
+                self._send_json(502, {"error": f"could not reach llama-server: {exc}"})
+            except Exception:
+                pass
+        finally:
+            conn.close()
+            self.manager.inference_lock.release()
+            if not aborted:
+                answer = "".join(content_parts).strip()
+                if answer and guest.chat_list(session_id, limit=1):
+                    guest.chat_append(session_id, "assistant", answer)
+
+    def _handle_typing_score_post(self) -> None:
+        guest = self.manager.guest
+        if guest is None:
+            self._send_json(503, {"error": "guest store unavailable"})
+            return
+        try:
+            body = self._read_json()
+            wpm = float(body.get("wpm", 0))
+            accuracy = float(body.get("accuracy", 0))
+            duration = float(body.get("duration", 0))
+            chars = int(body.get("chars", 0))
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"error": f"invalid score: {exc}"})
+            return
+        if not (0 <= wpm <= 300 and 0 <= accuracy <= 100 and 0 < duration <= 3600 and 1 <= chars <= 5000):
+            self._send_json(400, {"error": "score values out of range"})
+            return
+        source = "guest" if self._is_guest_client() else str(body.get("source") or "local")
+        if source not in ("local", "guest"):
+            source = "local"
+        session_id = self._clean_session_id(body.get("session_id")) or ""
+        entry = guest.typing_score_add(
+            wpm, accuracy, duration, chars, source, session_id
+        )
+        self._send_json(
+            200, {"ok": True, "entry": entry, "scores": guest.typing_scores(10)}
+        )
+
     def do_POST(self) -> None:  # noqa: N802
         path = urlsplit(self.path).path
+        guest_client = self._is_guest_client()
+        if guest_client and path.startswith("/api/") and not (
+            path.startswith("/api/guest/") or path == "/api/typing/scores"
+        ):
+            self._send_json(403, {"error": "guest mode"})
+            return
 
         if path == "/api/models/select":
             self._handle_select()
@@ -594,6 +1021,16 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_mote_chatlog()
         elif path == "/api/mote/close-window":
             self._handle_mote_close_window()
+        elif path == "/api/guest/visit":
+            self._handle_guest_visit()
+        elif path == "/api/guest/guestbook":
+            self._handle_guest_guestbook_post()
+        elif path == "/api/guest/chat":
+            self._handle_guest_chat()
+        elif path == "/api/guest/chat/delete":
+            self._handle_guest_chat_delete()
+        elif path == "/api/typing/scores":
+            self._handle_typing_score_post()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -860,6 +1297,8 @@ def main(argv: list[str] | None = None) -> int:
     manager = ModelManager(manifest, args)
     mote = MoteEngine(manager)
     manager.mote = mote
+    guest = GuestStore(mote.state_dir / "guest.db")
+    manager.guest = guest
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True
@@ -902,6 +1341,8 @@ def main(argv: list[str] | None = None) -> int:
         httpd.server_close()
         mote.stop()
         manager.stop()
+        if manager.guest is not None:
+            manager.guest.close()
     return 0
 
 

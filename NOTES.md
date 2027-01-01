@@ -141,6 +141,34 @@ Desktop icon fix:
 - Re-verified: both screens display new Exit button, settings panel shows sleep
   selects, close-window API closes only HDMI profile, main remains.
 
+### Day 3 follow-up — Guest WiFi AP, guest app, typing game
+
+- Dongle: Alfa AWUS036ACM (MediaTek MT7612U, `mt76x2u`) detected as `wlan1`;
+  AP mode + both bands confirmed. Keyboard/mouse present via USB hubs.
+- AP configured in NetworkManager (persistent autoconnect): connection
+  `MOTEGuestWiFi`, ifname `wlan1`, open (no security), 2.4GHz band bg channel 6,
+  `ipv4.method shared` -> gateway `10.42.0.1/24`, dnsmasq DHCP 10.42.0.10-254.
+  Onboard `wlan0` remains home-WiFi station. Helper: `scripts/guest-ap.sh` ->
+  `/usr/local/bin/pi4agent-ap status|up|down|recreate`.
+- Server guest mode: clients from `10.42.0.0/24` (env `PI4AGENT_GUEST_CIDRS`)
+  redirected `/` and `/mote` -> `/guest`; local/admin APIs return 403; guest APIs
+  under `/api/guest/*`, typing scores `/api/typing/scores` allowed.
+- New `/guest` app: same Mote look/weather/random replay, header Typing Game +
+  Talk, visitor badge, guestbook section at bottom. No settings/exit exposed.
+- SQLite `data/guest.db` (`app/guest_store.py`): visitors (unique sessions /
+  total visits / today), guestbook, per-session guest chats, typing scores.
+- Guest chat server-side persona prompt + streaming proxy; history saved per
+  session; chat form has **Delete chat history on close** checkbox; closing chat
+  or pagehide deletes that session's chat rows via `/api/guest/chat/delete`.
+- Typing game shared module `typing.js`/`typing.css`: random archived thought
+  (max_len filter), WPM/accuracy/time, top scores; header button on local Mote
+  and guest; Escape closes overlay first.
+- Tested: guest route/403 restrictions via `curl --interface wlan1`; visit,
+  guestbook, typing score, random, streaming guest chat + delete all OK; local/
+  guest pages screenshots verified. Cleared test guest DB before handoff.
+- User location set in Mote settings: Victor, CO (38.7099,-105.14); weather
+  corner live with icon/25F Partly Cloudy; sleep schedule currently off.
+
 ---
 
 # Resume Notes — morning session

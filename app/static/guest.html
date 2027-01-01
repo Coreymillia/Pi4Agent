@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05070b">
+  <title>Mote Guest</title>
+  <link rel="stylesheet" href="/mote.css?v=4">
+  <link rel="stylesheet" href="/typing.css?v=1">
+  <link rel="stylesheet" href="/guest.css?v=1">
+</head>
+<body class="guest-body">
+  <main id="stage" class="stage guest-stage" aria-live="polite">
+    <div class="bg-stars" aria-hidden="true"></div>
+
+    <div class="scene" id="scene">
+      <div class="mote-wrap" aria-hidden="true">
+        <div class="glow" id="glow"></div>
+        <div class="mote" id="mote">
+          <div class="eye left"></div>
+          <div class="eye right"></div>
+        </div>
+      </div>
+      <div class="thought-area">
+        <div id="thought" class="thought"></div>
+        <div id="wonder-line" class="wonder-line hidden"></div>
+      </div>
+    </div>
+
+    <div id="sleep-layer" class="sleep-layer hidden" aria-hidden="true">
+      <div class="sleep-dot"></div>
+    </div>
+
+    <div id="weather" class="weather hidden" aria-live="off">
+      <span id="weather-icon" class="weather-icon" aria-hidden="true"></span>
+      <span id="weather-text" class="weather-text"></span>
+      <div id="weather-alerts" class="weather-alerts hidden"></div>
+    </div>
+
+    <div id="guest-badge" class="guest-badge">MOTEGuestWiFi</div>
+
+    <div class="corner-controls">
+      <button id="typing-btn" class="corner-btn" type="button" title="Typing speed test">Typing Game</button>
+      <button id="talk-btn" class="corner-btn" type="button" title="Talk to Mote">Talk</button>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+  </main>
+
+  <section class="guestbook-section" aria-label="Guestbook">
+    <div class="guestbook-card">
+      <div class="guestbook-head">
+        <h2>Guestbook</h2>
+        <span id="guestbook-stats">Visitors: —</span>
+      </div>
+      <form id="guestbook-form" class="guestbook-form" autocomplete="off">
+        <input id="guestbook-name" type="text" maxlength="40" placeholder="Name (optional)">
+        <textarea id="guestbook-message" maxlength="500" rows="2" placeholder="Leave a message for Mote…"></textarea>
+        <button id="guestbook-submit" class="action-btn" type="submit">Sign guestbook</button>
+      </form>
+      <div id="guestbook-list" class="guestbook-list"></div>
+    </div>
+  </section>
+
+  <div id="chat-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Talk to Mote">
+    <div class="panel chat-panel">
+      <div class="panel-head">
+        <span>Talk to Mote</span>
+        <button id="chat-close" class="close-btn" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="chat-messages" class="chat-messages"></div>
+      <form id="chat-form" class="chat-form guest-chat-form" autocomplete="off">
+        <input id="chat-input" type="text" placeholder="Say something…" maxlength="500">
+        <button id="chat-send" class="action-btn" type="submit">Send</button>
+        <label class="chat-privacy">
+          <input id="delete-chat-checkbox" type="checkbox">
+          Delete chat history on close
+        </label>
+      </form>
+    </div>
+  </div>
+
+  <script src="/typing.js?v=1"></script>
+  <script src="/guest.js?v=1"></script>
+</body>
+</html>

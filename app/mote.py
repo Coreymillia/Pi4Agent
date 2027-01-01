@@ -737,8 +737,15 @@ class MoteEngine:
     ) -> dict:
         return self.messages.get_messages(before_id=before_id, limit=limit, kind=kind)
 
-    def random_thought(self, exclude_id: int | None = None) -> dict | None:
-        return self.messages.random_thought(exclude_id=exclude_id)
+    def random_thought(
+        self,
+        exclude_id: int | None = None,
+        min_len: int = 0,
+        max_len: int = 0,
+    ) -> dict | None:
+        return self.messages.random_thought(
+            exclude_id=exclude_id, min_len=min_len, max_len=max_len
+        )
 
     def append_chat_message(self, role: str, content: str) -> int:
         return self.messages.append(

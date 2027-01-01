@@ -1,0 +1,676 @@
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    stage: $("stage"),
+    thought: $("thought"),
+    wonderLine: $("wonder-line"),
+    sleepLayer: $("sleep-layer"),
+    weather: $("weather"),
+    weatherIcon: $("weather-icon"),
+    weatherText: $("weather-text"),
+    weatherAlerts: $("weather-alerts"),
+    guestBadge: $("guest-badge"),
+    typingBtn: $("typing-btn"),
+    talkBtn: $("talk-btn"),
+    chatOverlay: $("chat-overlay"),
+    chatMessages: $("chat-messages"),
+    chatForm: $("chat-form"),
+    chatInput: $("chat-input"),
+    chatSend: $("chat-send"),
+    chatClose: $("chat-close"),
+    deleteChatCheckbox: $("delete-chat-checkbox"),
+    guestbookForm: $("guestbook-form"),
+    guestbookName: $("guestbook-name"),
+    guestbookMessage: $("guestbook-message"),
+    guestbookSubmit: $("guestbook-submit"),
+    guestbookList: $("guestbook-list"),
+    guestbookStats: $("guestbook-stats"),
+    toast: $("toast"),
+  };
+
+  const MOOD_PALETTE = {
+    calm: ["98, 210, 190", "#d9f3ee"],
+    serene: ["110, 200, 190", "#dff4f0"],
+    content: ["120, 200, 170", "#e2f4e8"],
+    curious: ["110, 180, 255", "#dbeaff"],
+    inquisitive: ["110, 180, 255", "#dbeaff"],
+    thoughtful: ["150, 165, 230", "#e4e8ff"],
+    dreamy: ["165, 160, 245", "#e7e3ff"],
+    wistful: ["170, 150, 255", "#e6e0ff"],
+    nostalgic: ["175, 150, 235", "#e9e1ff"],
+    melancholic: ["140, 150, 210", "#e0e4f5"],
+    lonely: ["140, 155, 200", "#e0e8f5"],
+    amused: ["255, 196, 100", "#f7e6c8"],
+    playful: ["255, 190, 110", "#f8e7cb"],
+    uneasy: ["255, 130, 120", "#ffd9d5"],
+    anxious: ["255, 140, 120", "#ffe0d8"],
+    restless: ["240, 150, 130", "#ffe0d8"],
+    suspicious: ["230, 150, 90", "#ffe2c6"],
+    unsettled: ["160, 170, 190", "#e2e8f0"],
+    default: ["160, 170, 190", "#e2e8f0"],
+  };
+
+  const sessionId = getSessionId();
+
+  let motePayload = null;
+  let history = [];
+  let latestTs = 0;
+  let currentEntryId = null;
+  let typeToken = 0;
+  let typeTimer = null;
+  let holdTimer = null;
+  let typing = false;
+  let sleepingState = null;
+  let pollTimer = null;
+  let toastTimer = null;
+  let chatMessages = [];
+  let chatBusy = false;
+
+  // ---- session --------------------------------------------------------
+
+  function getSessionId() {
+    try {
+      let id = localStorage.getItem("pi4agent_guest_session");
+      if (!id) {
+        id =
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem("pi4agent_guest_session", id);
+      }
+      return id;
+    } catch (_) {
+      return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+  }
+
+  // ---- mood / weather -------------------------------------------------
+
+  function moodColors(mood) {
+    const raw = String(mood || "").toLowerCase().trim();
+    const key = raw.split(/\s+/)[0] || "unsettled";
+    if (MOOD_PALETTE[key]) return MOOD_PALETTE[key];
+    const keys = Object.keys(MOOD_PALETTE).filter((k) => k !== "default");
+    for (const candidate of keys) {
+      if (key.includes(candidate) || candidate.includes(key)) {
+        return MOOD_PALETTE[candidate];
+      }
+    }
+    let hash = 0;
+    for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+    return MOOD_PALETTE[keys[hash % keys.length]] || MOOD_PALETTE.default;
+  }
+
+  function applyMood(mood) {
+    const [rgb, text] = moodColors(mood);
+    document.documentElement.style.setProperty("--mood-rgb", rgb);
+    document.documentElement.style.setProperty("--mood-text", text);
+  }
+
+  function weatherIconSvg(shortForecast) {
+    const f = String(shortForecast || "").toLowerCase();
+    const base =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    if (f.includes("thunder") || f.includes("storm") || f.includes("lightning")) {
+      return (
+        base +
+        '<path d="M7 15h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 8.2 3.5 3.5 0 0 0 7 15z"/>' +
+        '<path d="M12 12.5l-1.2 3h2.4l-1.2 3"/></svg>'
+      );
+    }
+    if (f.includes("snow") || f.includes("flurr") || f.includes("sleet") || f.includes("ice")) {
+      return (
+        base +
+        '<path d="M7 14h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 7.2 3.5 3.5 0 0 0 7 14z"/>' +
+        '<path d="M9 17.5v2M12 17.5v2M15 17.5v2"/></svg>'
+      );
+    }
+    if (f.includes("rain") || f.includes("shower") || f.includes("drizzle")) {
+      return (
+        base +
+        '<path d="M7 14h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 7.2 3.5 3.5 0 0 0 7 14z"/>' +
+        '<path d="M9 17l-.7 2M13 17l-.7 2M17 17l-.7 2"/></svg>'
+      );
+    }
+    if (f.includes("fog") || f.includes("mist") || f.includes("haze")) {
+      return base + '<path d="M4 9h13M7 13h13M4 17h12"/></svg>';
+    }
+    if (f.includes("wind") || f.includes("breez")) {
+      return (
+        base +
+        '<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h16M3 16h9a2.5 2.5 0 1 1-2.5 2.5"/></svg>'
+      );
+    }
+    if (f.includes("partly") || f.includes("mostly sunny") || f.includes("mostly clear")) {
+      return (
+        base +
+        '<circle cx="9" cy="9" r="3.2"/>' +
+        '<path d="M9 2.5v1.5M9 14v1.5M2.5 9H4M14 9h1.5M4.4 4.4l1 1M12.6 12.6l1 1M13.6 4.4l-1 1M5.4 12.6l-1 1"/>' +
+        '<path d="M12 18h6a3 3 0 0 0 .4-5.95A4.5 4.5 0 0 0 9.9 11 2.8 2.8 0 0 0 12 18z" fill="rgba(15,20,28,0.85)"/></svg>'
+      );
+    }
+    if (f.includes("cloud") || f.includes("overcast")) {
+      return (
+        base +
+        '<path d="M7 16h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 9.2 3.5 3.5 0 0 0 7 16z"/></svg>'
+      );
+    }
+    return (
+      base +
+      '<circle cx="12" cy="12" r="4"/>' +
+      '<path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>'
+    );
+  }
+
+  function updateWeather(payload) {
+    const weather = payload && payload.weather;
+    if (!weather || weather.temperature == null) {
+      els.weather.classList.add("hidden");
+      return;
+    }
+    els.weather.classList.remove("hidden");
+    els.weatherIcon.innerHTML = weatherIconSvg(weather.short_forecast || "");
+    const unit = weather.temperature_unit || "F";
+    els.weatherText.textContent = `${weather.temperature}°${unit} · ${weather.short_forecast || ""}`;
+    const alerts = Array.isArray(weather.alerts)
+      ? weather.alerts.filter((x) => typeof x === "string" && x.trim())
+      : [];
+    els.weatherAlerts.textContent = "";
+    if (alerts.length) {
+      for (const alert of alerts.slice(0, 2)) {
+        const line = document.createElement("div");
+        line.textContent = `⚠ ${alert}`;
+        els.weatherAlerts.appendChild(line);
+      }
+      els.weatherAlerts.classList.remove("hidden");
+    } else {
+      els.weatherAlerts.classList.add("hidden");
+    }
+  }
+
+  // ---- typewriter / random replay -------------------------------------
+
+  function clearTimers() {
+    if (typeTimer) {
+      clearTimeout(typeTimer);
+      typeTimer = null;
+    }
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  }
+
+  function stopPlayback() {
+    typeToken += 1;
+    clearTimers();
+    typing = false;
+  }
+
+  function playEntry(entry) {
+    if (!entry) return;
+    stopPlayback();
+    const token = typeToken;
+    currentEntryId = entry.id != null ? entry.id : null;
+    const fallbackMood = motePayload && motePayload.state ? motePayload.state.mood : "";
+    applyMood(entry.mood || fallbackMood || "unsettled");
+    els.thought.classList.remove("placeholder");
+    els.thought.textContent = "";
+    els.wonderLine.classList.add("hidden");
+    els.wonderLine.textContent = "";
+    const span = document.createElement("span");
+    const cursor = document.createElement("span");
+    cursor.className = "cursor";
+    els.thought.appendChild(span);
+    els.thought.appendChild(cursor);
+    const text = String(entry.thought || "");
+    const chars = Array.from(text);
+    typing = true;
+    let index = 0;
+    const finish = () => {
+      if (token !== typeToken) return;
+      typing = false;
+      if (entry.wonder) {
+        els.wonderLine.textContent = `wondering: ${entry.wonder}`;
+        els.wonderLine.classList.remove("hidden");
+      }
+      const hold = Math.max(4200, Math.min(16000, 3200 + text.length * 30));
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (token !== typeToken) return;
+        playRandomPastThought(token);
+      }, hold);
+    };
+    const tick = () => {
+      if (token !== typeToken) return;
+      if (index >= chars.length) {
+        finish();
+        return;
+      }
+      index += 1;
+      span.textContent = chars.slice(0, index).join("");
+      typeTimer = setTimeout(tick, 26);
+    };
+    typeTimer = setTimeout(tick, 180);
+  }
+
+  async function playRandomPastThought(token) {
+    if (token !== typeToken) return;
+    let entry = null;
+    try {
+      const params = new URLSearchParams();
+      if (currentEntryId != null) params.set("exclude_id", String(currentEntryId));
+      const res = await fetch("/api/guest/messages/random?" + params.toString(), {
+        cache: "no-store",
+      });
+      if (res.ok) entry = await res.json();
+    } catch (_) {
+      /* fall back */
+    }
+    if (token !== typeToken) return;
+    if (!entry) {
+      const pool = history.filter((item) => item && item.id !== currentEntryId);
+      if (pool.length) entry = pool[Math.floor(Math.random() * pool.length)];
+      else if (history.length) entry = history[0];
+    }
+    if (entry) playEntry(entry);
+    else showPlaceholder("…");
+  }
+
+  function showPlaceholder(text) {
+    if (els.thought.classList.contains("placeholder") && els.thought.textContent === text) return;
+    stopPlayback();
+    els.thought.classList.add("placeholder");
+    els.thought.textContent = text;
+    els.wonderLine.classList.add("hidden");
+    els.wonderLine.textContent = "";
+  }
+
+  function syncFromPayload(payload) {
+    motePayload = payload;
+    const state = (payload && payload.state) || {};
+    history = Array.isArray(state.history) ? state.history : [];
+    const sleeping = Boolean(payload && payload.sleeping);
+    updateWeather(payload);
+
+    if (sleepingState === null || sleeping !== sleepingState) {
+      sleepingState = sleeping;
+      els.stage.classList.toggle("sleeping", sleeping);
+      els.sleepLayer.classList.toggle("hidden", !sleeping);
+      if (sleeping) {
+        stopPlayback();
+        els.thought.textContent = "";
+        els.thought.classList.remove("placeholder");
+        els.wonderLine.classList.add("hidden");
+      } else {
+        latestTs = 0;
+      }
+    }
+    if (sleeping) return;
+
+    const latest = history[0];
+    if (latest && Number(latest.ts) > latestTs) {
+      latestTs = Number(latest.ts);
+      playEntry(latest);
+    } else if (!latest) {
+      showPlaceholder(state.generating ? "…" : payload.ready ? "…" : "waking…");
+    } else if (!typeTimer && !holdTimer && !typing) {
+      playEntry(latest);
+    }
+  }
+
+  async function pollGuest() {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    try {
+      const res = await fetch("/api/guest/state", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const payload = await res.json();
+      syncFromPayload(payload);
+    } catch (_) {
+      if (!history.length) showPlaceholder("…");
+    } finally {
+      pollTimer = setTimeout(pollGuest, 2000);
+    }
+  }
+
+  // ---- toast ----------------------------------------------------------
+
+  function toast(message, isError = false) {
+    if (toastTimer) clearTimeout(toastTimer);
+    els.toast.textContent = message;
+    els.toast.style.borderColor = isError ? "rgba(255, 130, 120, 0.55)" : "";
+    els.toast.classList.remove("hidden");
+    toastTimer = setTimeout(() => {
+      els.toast.classList.add("hidden");
+      toastTimer = null;
+    }, 2800);
+  }
+
+  // ---- visitors / guestbook -------------------------------------------
+
+  function renderStats(stats) {
+    if (!stats) return;
+    const visitors = Number(stats.visitors) || 0;
+    const today = Number(stats.today_visitors) || 0;
+    const total = Number(stats.total_visits) || 0;
+    els.guestbookStats.textContent = `Visitors: ${visitors} · Today: ${today} · Total visits: ${total}`;
+    els.guestBadge.textContent = `MOTEGuestWiFi · Visitors: ${visitors}`;
+  }
+
+  function formatTime(ts) {
+    try {
+      return new Date(Number(ts) * 1000).toLocaleString();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function renderGuestbook(entries) {
+    els.guestbookList.textContent = "";
+    if (!Array.isArray(entries) || !entries.length) {
+      const empty = document.createElement("div");
+      empty.className = "guestbook-empty";
+      empty.textContent = "No messages yet — say hello!";
+      els.guestbookList.appendChild(empty);
+      return;
+    }
+    for (const entry of entries) {
+      const item = document.createElement("div");
+      item.className = "guestbook-entry";
+      const head = document.createElement("div");
+      head.className = "guestbook-entry-head";
+      const name = document.createElement("span");
+      name.className = "guestbook-entry-name";
+      name.textContent = entry.name || "Anonymous";
+      const time = document.createElement("span");
+      time.textContent = formatTime(entry.ts);
+      head.appendChild(name);
+      head.appendChild(time);
+      const body = document.createElement("div");
+      body.className = "guestbook-entry-body";
+      body.textContent = entry.message || "";
+      item.appendChild(head);
+      item.appendChild(body);
+      els.guestbookList.appendChild(item);
+    }
+  }
+
+  async function loadGuestbook() {
+    try {
+      const res = await fetch("/api/guest/guestbook", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      renderGuestbook(data.entries || []);
+      renderStats(data.stats || {});
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  async function recordVisit() {
+    try {
+      const res = await fetch("/api/guest/visit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        renderStats(data.stats);
+      }
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
+  async function submitGuestbook(event) {
+    event.preventDefault();
+    const message = els.guestbookMessage.value.trim();
+    if (!message) {
+      toast("Write a message first.");
+      return;
+    }
+    els.guestbookSubmit.disabled = true;
+    try {
+      const res = await fetch("/api/guest/guestbook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: sessionId,
+          name: els.guestbookName.value.trim(),
+          message,
+        }),
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {
+        data = {};
+      }
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      els.guestbookMessage.value = "";
+      renderStats(data.stats || {});
+      await loadGuestbook();
+      toast("Thanks for signing the guestbook!");
+    } catch (err) {
+      toast(`Could not sign guestbook: ${err.message || err}`, true);
+    } finally {
+      els.guestbookSubmit.disabled = false;
+    }
+  }
+
+  // ---- guest chat -----------------------------------------------------
+
+  function addChatMessage(role, text) {
+    const div = document.createElement("div");
+    div.className = `chat-msg ${role}`;
+    div.textContent = text;
+    els.chatMessages.appendChild(div);
+    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+    return div;
+  }
+
+  function chatScroll() {
+    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  }
+
+  async function deleteGuestChat() {
+    try {
+      const res = await fetch("/api/guest/chat/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId }),
+      });
+      if (res.ok) {
+        toast("Chat history deleted");
+      }
+    } catch (_) {
+      /* ignore */
+    }
+    chatMessages = [];
+  }
+
+  async function openChat() {
+    els.chatOverlay.classList.remove("hidden");
+    els.chatMessages.textContent = "";
+    chatMessages = [];
+    try {
+      const res = await fetch(
+        `/api/guest/chat?session_id=${encodeURIComponent(sessionId)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        for (const msg of data.messages || []) {
+          if (
+            (msg.role === "user" || msg.role === "assistant") &&
+            typeof msg.content === "string"
+          ) {
+            chatMessages.push({ role: msg.role, content: msg.content });
+            addChatMessage(msg.role, msg.content);
+          }
+        }
+      }
+    } catch (_) {
+      /* ignore */
+    }
+    if (!chatMessages.length) {
+      addChatMessage("note", "Mote is listening.");
+    }
+    setTimeout(() => els.chatInput.focus(), 60);
+  }
+
+  async function closeChat() {
+    els.chatOverlay.classList.add("hidden");
+    if (els.deleteChatCheckbox.checked) {
+      await deleteGuestChat();
+    }
+  }
+
+  async function sendChat(event) {
+    event.preventDefault();
+    if (chatBusy) return;
+    const text = els.chatInput.value.trim();
+    if (!text) return;
+    els.chatInput.value = "";
+    addChatMessage("user", text);
+    chatMessages.push({ role: "user", content: text });
+    const replyEl = addChatMessage("assistant", "…");
+    chatBusy = true;
+    els.chatInput.disabled = true;
+    els.chatSend.disabled = true;
+
+    try {
+      const res = await fetch("/api/guest/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: sessionId, message: text }),
+      });
+      if (!res.ok) {
+        let message = `HTTP ${res.status}`;
+        try {
+          const data = await res.json();
+          message = data.error || message;
+        } catch (_) {
+          /* ignore */
+        }
+        throw new Error(message);
+      }
+      if (!res.body) throw new Error("Streaming not supported");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let content = "";
+      let finished = false;
+      while (!finished) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline;
+        while ((newline = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (payload === "[DONE]") {
+            finished = true;
+            break;
+          }
+          let chunk;
+          try {
+            chunk = JSON.parse(payload);
+          } catch (_) {
+            continue;
+          }
+          if (chunk.error) throw new Error(chunk.error.message || "Stream error");
+          const choice = chunk.choices && chunk.choices[0];
+          if (!choice) continue;
+          const delta = choice.delta || {};
+          if (typeof delta.content === "string" && delta.content) {
+            content += delta.content;
+            replyEl.textContent = content;
+            chatScroll();
+          }
+        }
+      }
+      content = content.trim();
+      if (!content) content = "(silence)";
+      replyEl.textContent = content;
+      chatMessages.push({ role: "assistant", content });
+      if (chatMessages.length > 10) chatMessages = chatMessages.slice(-10);
+    } catch (err) {
+      replyEl.remove();
+      addChatMessage("note", `Could not reach Mote: ${err.message || err}`);
+    } finally {
+      chatBusy = false;
+      els.chatInput.disabled = false;
+      els.chatSend.disabled = false;
+      els.chatInput.focus();
+      chatScroll();
+    }
+  }
+
+  // ---- events / init --------------------------------------------------
+
+  function bindEvents() {
+    els.typingBtn.addEventListener("click", () => {
+      if (window.TypingGame) TypingGame.open();
+    });
+    els.talkBtn.addEventListener("click", openChat);
+    els.chatClose.addEventListener("click", closeChat);
+    els.chatOverlay.addEventListener("click", (event) => {
+      if (event.target === els.chatOverlay) closeChat();
+    });
+    els.chatForm.addEventListener("submit", sendChat);
+    els.guestbookForm.addEventListener("submit", submitGuestbook);
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (window.TypingGame && TypingGame.isOpen()) {
+        TypingGame.close();
+        return;
+      }
+      if (!els.chatOverlay.classList.contains("hidden")) {
+        closeChat();
+      }
+    });
+
+    window.addEventListener("pagehide", () => {
+      if (els.deleteChatCheckbox.checked) {
+        try {
+          const blob = new Blob(
+            [JSON.stringify({ session_id: sessionId })],
+            { type: "application/json" }
+          );
+          navigator.sendBeacon("/api/guest/chat/delete", blob);
+        } catch (_) {
+          /* ignore */
+        }
+      }
+    });
+  }
+
+  function init() {
+    applyMood("unsettled");
+    if (window.TypingGame) {
+      TypingGame.init({
+        randomUrl: "/api/guest/messages/random",
+        scoresUrl: "/api/typing/scores",
+        source: "guest",
+        getSessionId: () => sessionId,
+      });
+    }
+    bindEvents();
+    recordVisit();
+    loadGuestbook();
+    pollGuest();
+  }
+
+  init();
+})();

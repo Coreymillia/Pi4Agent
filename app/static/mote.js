@@ -7,6 +7,7 @@
     thought: $("thought"),
     wonderLine: $("wonder-line"),
     talkBtn: $("talk-btn"),
+    typingBtn: $("typing-btn"),
     settingsBtn: $("settings-btn"),
     fullscreenBtn: $("fullscreen-btn"),
     toast: $("toast"),
@@ -960,6 +961,9 @@
     });
 
     els.talkBtn.addEventListener("click", openChat);
+    els.typingBtn.addEventListener("click", () => {
+      if (window.TypingGame) TypingGame.open();
+    });
     els.settingsBtn.addEventListener("click", openSettings);
     els.fullscreenBtn.addEventListener("click", toggleFullscreen);
     els.exitBtn.addEventListener("click", exitMote);
@@ -991,7 +995,9 @@
       const tag = (event.target && event.target.tagName) || "";
       const typingInInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
       if (event.key === "Escape") {
-        if (
+        if (window.TypingGame && TypingGame.isOpen()) {
+          TypingGame.close();
+        } else if (
           els.chatOverlay.classList.contains("hidden") &&
           els.settingsOverlay.classList.contains("hidden") &&
           els.readerOverlay.classList.contains("hidden")
@@ -1005,6 +1011,7 @@
       if (
         (event.key === "f" || event.key === "F") &&
         !typingInInput &&
+        !(window.TypingGame && TypingGame.isOpen()) &&
         els.chatOverlay.classList.contains("hidden") &&
         els.settingsOverlay.classList.contains("hidden") &&
         els.readerOverlay.classList.contains("hidden")
@@ -1018,6 +1025,13 @@
     applyMood("unsettled");
     populateTimeOptions(els.cfgSleepStart);
     populateTimeOptions(els.cfgSleepEnd);
+    if (window.TypingGame) {
+      TypingGame.init({
+        randomUrl: "/api/mote/messages/random",
+        scoresUrl: "/api/typing/scores",
+        source: "local",
+      });
+    }
     bindEvents();
     pollMote();
   }
