@@ -151,6 +151,55 @@ MAX_WONDERS = 3
 WONDER_TTL_THOUGHTS = 10
 MAX_CONTENT_SEEN = 50
 
+MEMORY_STOPWORDS = {
+    "the", "and", "but", "for", "with", "from", "that", "this", "these",
+    "those", "there", "here", "what", "which", "who", "when", "where",
+    "why", "how", "not", "its", "was", "were", "are", "been", "being",
+    "have", "has", "had", "into", "over", "under", "after", "before",
+    "between", "through", "during", "without", "within", "about", "like",
+    "just", "very", "too", "can", "could", "would", "should", "will",
+    "shall", "may", "might", "does", "did", "some", "any", "all", "each",
+    "every", "both", "few", "many", "much", "other", "another", "such",
+    "only", "own", "same", "again", "once", "more", "most", "then",
+    "than", "them", "they", "their", "your", "you", "our", "out", "off",
+    "one", "two", "still", "even", "also", "yet", "because", "while",
+    "though", "although", "upon", "onto", "toward", "towards", "across",
+    "around", "behind", "beyond", "above", "below", "near", "inside",
+    "outside", "against", "among", "along", "amid", "beneath", "beside",
+}
+
+
+def memory_trace(text: str, max_words: int = 4) -> str:
+    """Reduce an old thought to a few spread-out content words.
+
+    Small models like Qwen 0.5B tend to copy a full archived thought verbatim
+    when it is injected into the prompt. A sparse residue keeps the memory's
+    flavour while making verbatim repetition impossible.
+    """
+    words = re.findall(r"[A-Za-z][A-Za-z'-]*", text or "")
+    content: list[str] = []
+    seen: set[str] = set()
+    for word in words:
+        low = word.lower()
+        if len(low) < 3 or low in MEMORY_STOPWORDS or low in seen:
+            continue
+        seen.add(low)
+        content.append(low)
+    if not content:
+        return ""
+    if len(content) <= max_words:
+        chosen = content
+    else:
+        indices: list[int] = []
+        for i in range(max_words):
+            idx = round(i * (len(content) - 1) / (max_words - 1))
+            while idx in indices:
+                idx = (idx + 1) % len(content)
+            indices.append(idx)
+        chosen = [content[i] for i in indices]
+    return ", ".join(chosen)
+
+
 DEFAULT_CONFIG = {
     "enabled": True,
     "interval_seconds": 90,
@@ -175,6 +224,9 @@ DEFAULT_CONFIG = {
     "quotes_percent": 10,
     "nws_feed_enabled": True,
     "nws_feed_percent": 5,
+    "distant_memory_enabled": True,
+    "distant_memory_percent": 12,
+    "distant_memory_min_age": 50,
 }
 
 DEFAULT_STATE = {
@@ -381,6 +433,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "wiki_enabled",
         "quotes_enabled",
         "nws_feed_enabled",
+        "distant_memory_enabled",
     ):
         if key in patch:
             updated[key] = bool(patch[key])
@@ -389,6 +442,8 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         ("wiki_percent", 0, 100),
         ("quotes_percent", 0, 100),
         ("nws_feed_percent", 0, 100),
+        ("distant_memory_percent", 0, 100),
+        ("distant_memory_min_age", 5, 1000),
     ):
         if key in patch:
             try:
@@ -479,6 +534,7 @@ def build_thought_prompt(
     weather_line: str = "",
     content_block: str = "",
     forced_mood: str = "",
+    distant_memory: str = "",
 ) -> str:
     """Few-shot Mote prompt tuned for Qwen 0.5B on the Pi 4.
 
@@ -538,9 +594,13 @@ def build_thought_prompt(
             f"Mood direction: {forced_mood}. {preset.get('prompt', '')} "
             f"Keep this mood for this thought and write MOOD: {forced_mood}."
         )
-    wonders = active_wonders(state)
-    if wonders:
-        lines.append("Old wonderings (let fade, optional): " + " | ".join(wonders[:2]))
+    # Kept out of the prompt: Qwen 0.5B echoed the "Old wonderings" label
+    # verbatim into thoughts. Wonders are still stored/displayed on entries.
+    if distant_memory:
+        lines.append(
+            "A faint distant memory leaves only these traces (do not repeat or quote; "
+            "let them subtly color your mood): " + distant_memory + "."
+        )
     if content_block:
         lines.append("Source item for this thought: " + content_block)
         lines.append(
@@ -548,10 +608,16 @@ def build_thought_prompt(
             f"making the source item above the main subject (lean toward: {category})."
         )
     else:
+        extra = ""
+        if distant_memory:
+            extra = (
+                " Make the suggestion the main subject; do not copy or list the "
+                "memory traces."
+            )
         lines.append(
             "Write a new thought in that exact three-line format, in your own words, about "
             f"something concrete (suggestion: {spark}; lean toward: {category} - "
-            f"{CATEGORY_GUIDES[category]})."
+            f"{CATEGORY_GUIDES[category]}).{extra}"
         )
     return "\n".join(lines)
 
@@ -625,6 +691,9 @@ class MoteEngine:
         ][:MAX_CONTENT_SEEN]
         self.content_cache["seen_quotes"] = [
             str(x) for x in (self.content_cache.get("seen_quotes") or [])
+        ][:MAX_CONTENT_SEEN]
+        self.content_cache["seen_memories"] = [
+            str(x) for x in (self.content_cache.get("seen_memories") or [])
         ][:MAX_CONTENT_SEEN]
         self.messages = MessageStore(
             self.state_dir / "messages", self._storage_limit_bytes()
@@ -729,12 +798,49 @@ class MoteEngine:
         if migrated:
             log(f"mote: migrated {migrated} existing thoughts into message archive")
 
-    def _pick_content_block(self, config: dict, now: float) -> tuple[str, str]:
+    def _pick_distant_memory(self, config: dict) -> dict | None:
+        try:
+            min_age = int(config.get("distant_memory_min_age", 50))
+        except (TypeError, ValueError):
+            min_age = 50
+        min_age = max(1, min(min_age, 1000))
+        max_id = int(self.messages.next_id) - 1 - min_age
+        if max_id < 1:
+            return None
+        with self._lock:
+            seen = set(self.content_cache.get("seen_memories") or [])
+        bad_prefixes = (
+            "old wonderings",
+            "wonder:",
+            "mood direction:",
+            "source item for this thought",
+            "write a new thought",
+        )
+        record = None
+        for _ in range(6):
+            candidate = self.messages.random_thought(
+                min_len=20, max_len=240, max_id=max_id
+            )
+            if not candidate:
+                return None
+            text = str(candidate.get("thought") or "").strip()
+            if not text or text.lower().startswith(bad_prefixes):
+                continue
+            record = candidate
+            if str(candidate.get("id")) not in seen:
+                break
+        if record is None:
+            return None
+        self._remember_content_seen("seen_memories", str(record.get("id")))
+        return record
+
+    def _pick_content_block(self, config: dict, now: float) -> tuple[str, str, str]:
         sources: list[tuple[str, float]] = []
         for source, enabled_key, percent_key in (
             ("wiki", "wiki_enabled", "wiki_percent"),
             ("quotes", "quotes_enabled", "quotes_percent"),
             ("nws", "nws_feed_enabled", "nws_feed_percent"),
+            ("memory", "distant_memory_enabled", "distant_memory_percent"),
         ):
             if not config.get(enabled_key, True):
                 continue
@@ -745,7 +851,7 @@ class MoteEngine:
             if percent > 0:
                 sources.append((source, percent))
         if not sources:
-            return "internal", ""
+            return "internal", "", ""
 
         total = sum(percent for _, percent in sources)
         roll = random.random() * max(100.0, total)
@@ -757,7 +863,7 @@ class MoteEngine:
                 chosen = source
                 break
         if chosen is None:
-            return "internal", ""
+            return "internal", "", ""
 
         if chosen == "wiki":
             with self._lock:
@@ -765,9 +871,9 @@ class MoteEngine:
             item = fetch_wiki(seen)
             if not item:
                 log("mote: wiki fetch failed; using internal thought")
-                return "internal", ""
+                return "internal", "", ""
             self._remember_content_seen("seen_wiki", item["item_id"])
-            return "wiki", wiki_prompt_block(item)
+            return "wiki", wiki_prompt_block(item), ""
 
         if chosen == "quotes":
             with self._lock:
@@ -775,18 +881,30 @@ class MoteEngine:
             item = fetch_quote(seen)
             if not item:
                 log("mote: quote fetch failed; using internal thought")
-                return "internal", ""
+                return "internal", "", ""
             self._remember_content_seen("seen_quotes", item["item_id"])
-            return "quotes", quote_prompt_block(item)
+            return "quotes", quote_prompt_block(item), ""
 
         if chosen == "nws":
             block = self.weather.content_block(config)
             if not block:
                 log("mote: NWS content unavailable; using internal thought")
-                return "internal", ""
-            return "nws", block
+                return "internal", "", ""
+            return "nws", block, ""
 
-        return "internal", ""
+        if chosen == "memory":
+            record = self._pick_distant_memory(config)
+            if not record:
+                log("mote: not enough distant memories yet; using internal thought")
+                return "internal", "", ""
+            trace = memory_trace(str(record.get("thought") or ""))
+            if not trace:
+                log("mote: distant memory had no usable trace; using internal thought")
+                return "internal", "", ""
+            log(f"mote: distant memory #{record.get('id')} -> {trace}")
+            return "memory", "", trace
+
+        return "internal", "", ""
 
     def _weather_loop(self) -> None:
         while not self._stop.is_set():
@@ -1015,7 +1133,7 @@ class MoteEngine:
         spark_choices = [s for s in SPARKS if s != self._last_spark] or SPARKS
         spark = random.choice(spark_choices)
 
-        source, content_block = self._pick_content_block(config, now)
+        source, content_block, distant_memory = self._pick_content_block(config, now)
         weather_line = ""
         if source != "nws" and config.get("weather_enabled", True):
             weather_line = self.weather.prompt_line(config)
@@ -1029,6 +1147,7 @@ class MoteEngine:
             weather_line=weather_line,
             content_block=content_block,
             forced_mood=forced_mood or "",
+            distant_memory=distant_memory,
         )
 
         manager_status = self.manager.status()

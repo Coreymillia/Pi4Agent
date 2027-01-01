@@ -46,6 +46,9 @@
     cfgQuotesPercent: $("cfg-quotes-percent"),
     cfgNwsFeedEnabled: $("cfg-nws-feed-enabled"),
     cfgNwsFeedPercent: $("cfg-nws-feed-percent"),
+    cfgDistantMemoryEnabled: $("cfg-distant-memory-enabled"),
+    cfgDistantMemoryPercent: $("cfg-distant-memory-percent"),
+    cfgDistantMemoryAge: $("cfg-distant-memory-age"),
     cfgStorageGb: $("cfg-storage-gb"),
     readChatBtn: $("read-chat-btn"),
     readerOverlay: $("reader-overlay"),
@@ -667,6 +670,18 @@
     }
   }
 
+  function ensureMemoryAgeOption(value) {
+    const existing = Array.from(els.cfgDistantMemoryAge.options).some(
+      (opt) => Number(opt.value) === value
+    );
+    if (!existing) {
+      const opt = document.createElement("option");
+      opt.value = String(value);
+      opt.textContent = `${value} thoughts`;
+      els.cfgDistantMemoryAge.appendChild(opt);
+    }
+  }
+
   function ensureIntervalOption(value) {
     const existing = Array.from(els.cfgInterval.options).some(
       (opt) => Number(opt.value) === value
@@ -772,6 +787,15 @@
     els.cfgNwsFeedPercent.value = String(
       config.nws_feed_percent != null ? Number(config.nws_feed_percent) : 5
     );
+    els.cfgDistantMemoryEnabled.checked = config.distant_memory_enabled !== false;
+    els.cfgDistantMemoryPercent.value = String(
+      config.distant_memory_percent != null
+        ? Number(config.distant_memory_percent)
+        : 12
+    );
+    const memoryAge = Number(config.distant_memory_min_age) || 50;
+    ensureMemoryAgeOption(memoryAge);
+    els.cfgDistantMemoryAge.value = String(memoryAge);
     els.cfgStorageGb.value = String(Number(config.message_storage_gb) || 50);
     const interval = Number(config.interval_seconds) || 90;
     ensureIntervalOption(interval);
@@ -806,6 +830,9 @@
         quotes_percent: Number(els.cfgQuotesPercent.value) || 0,
         nws_feed_enabled: els.cfgNwsFeedEnabled.checked,
         nws_feed_percent: Number(els.cfgNwsFeedPercent.value) || 0,
+        distant_memory_enabled: els.cfgDistantMemoryEnabled.checked,
+        distant_memory_percent: Number(els.cfgDistantMemoryPercent.value) || 0,
+        distant_memory_min_age: Number(els.cfgDistantMemoryAge.value) || 50,
         message_storage_gb: Number(els.cfgStorageGb.value) || 50,
       };
       const res = await fetch("/api/mote/config", {

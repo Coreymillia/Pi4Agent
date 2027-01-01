@@ -287,3 +287,29 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   held; returned to Normal (hold disabled, timer cleared). Local tests passed
   for prompt directive, timer preservation/reset, expiry cleanup, and disable.
 - Bumped `mote.css?v=7`, `mote.js?v=7`, `guest.js?v=3`.
+
+### Phase 4b — Distant memory injections
+
+- Added `distant_memory_enabled` (default true), `distant_memory_percent`
+  (default 12), `distant_memory_min_age` (default 50 thoughts) plus settings UI
+  under **Distant memory** (toggle, %, older-than select: 25/50/100/200).
+  Memory is a separate source alongside wiki/quotes/NWS.
+- `MessageStore.random_thought()` gained `max_id` so memory sampling only sees
+  thoughts older than `min_age` (newest IDs excluded). MoteEngine tracks
+  `seen_memories` in `data/mote_content.json` to rotate through old thoughts and
+  filters out archived prompt-echo junk and too-short/long records.
+- First Qwen 0.5B test injected the full archived thought and the model copied
+  it almost verbatim (24-word run). Fixed by reducing the old thought to a
+  4-word sparse trace (evenly spread content words, e.g. `light, shadows,
+  silence, window`) and prompt wording:
+  `A faint distant memory leaves only these traces (do not repeat or quote; let
+  them subtly color your mood): ...` + `Make the suggestion the main subject;
+  do not copy or list the memory traces.`
+- Also removed the `Old wonderings (let fade, optional):` prompt line: Qwen
+  echoed that label into thoughts (#116, #123). Wonders remain stored/displayed
+  on entries, just are no longer injected into the prompt.
+- Retested on Pi with memory forced to 100%: thought #125 saved `source=memory`,
+  no prompt-label echo, longest common word run vs old memory = 1 word, held
+  crank mood preserved. Restored feeds (wiki/quotes/nws on) and memory defaults
+  (12%, 50). Logs show chosen memory ID + trace.
+- Bumped `mote.js?v=8`.

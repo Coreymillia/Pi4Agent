@@ -310,6 +310,7 @@ class MessageStore:
         exclude_id: int | None = None,
         min_len: int = 0,
         max_len: int = 0,
+        max_id: int | None = None,
     ) -> dict | None:
         with self._lock:
             entries: list[tuple[Path, int]] = []
@@ -347,6 +348,9 @@ class MessageStore:
                     except json.JSONDecodeError:
                         continue
                     if rec.get("kind") != "thought" or rec.get("id") == exclude_id:
+                        continue
+                    rid = rec.get("id")
+                    if max_id is not None and isinstance(rid, int) and rid > max_id:
                         continue
                     text = str(rec.get("thought") or "")
                     if min_len and len(text) < min_len:

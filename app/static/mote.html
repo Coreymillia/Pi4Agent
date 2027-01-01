@@ -231,6 +231,22 @@
         </label>
         <p class="hint">Chance per thought for each source (toggle each on/off). At the ~2 minute cadence, 1% is roughly 4–5 thoughts/day. Jokes are not included.</p>
 
+        <div class="section-title">Distant memory</div>
+        <label class="row">
+          <span>Distant memories</span>
+          <span class="inline-control"><input id="cfg-distant-memory-enabled" type="checkbox"> <input id="cfg-distant-memory-percent" type="number" min="0" max="100" step="1" value="12"> %</span>
+        </label>
+        <label class="row">
+          <span>Older than</span>
+          <select id="cfg-distant-memory-age">
+            <option value="25">25 thoughts</option>
+            <option value="50" selected>50 thoughts</option>
+            <option value="100">100 thoughts</option>
+            <option value="200">200 thoughts</option>
+          </select>
+        </label>
+        <p class="hint">Adds a separate chance per thought to draw a much older archived thought and let it quietly color a new one. Mote is told not to repeat or quote it.</p>
+
         <div class="section-title">Message library</div>
         <label class="row">
           <span>Storage limit</span>
@@ -267,6 +283,6 @@
   </div>
 
   <script src="/typing.js?v=1"></script>
-  <script src="/mote.js?v=7"></script>
+  <script src="/mote.js?v=8"></script>
 </body>
 </html>
