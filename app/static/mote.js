@@ -7,7 +7,12 @@
     thought: $("thought"),
     wonderLine: $("wonder-line"),
     talkBtn: $("talk-btn"),
-    typingBtn: $("typing-btn"),
+    gamesBtn: $("games-btn"),
+    gamesOverlay: $("games-overlay"),
+    gamesClose: $("games-close"),
+    gameTypingBtn: $("game-typing"),
+    gameTriviaBtn: $("game-trivia"),
+    gameTriviaSub: $("game-trivia-sub"),
     settingsBtn: $("settings-btn"),
     fullscreenBtn: $("fullscreen-btn"),
     clock: $("clock"),
@@ -54,6 +59,10 @@
     cfgDistantMemoryPercent: $("cfg-distant-memory-percent"),
     cfgDistantMemoryAge: $("cfg-distant-memory-age"),
     cfgStorageGb: $("cfg-storage-gb"),
+    cfgTriviaEnabled: $("cfg-trivia-enabled"),
+    cfgTriviaBankTarget: $("cfg-trivia-bank-target"),
+    cfgTriviaRefillBelow: $("cfg-trivia-refill-below"),
+    cfgTriviaStorageGb: $("cfg-trivia-storage-gb"),
     readChatBtn: $("read-chat-btn"),
     readerOverlay: $("reader-overlay"),
     readerClose: $("reader-close"),
@@ -905,6 +914,22 @@
         }`
       );
     }
+    const trivia = payload.trivia;
+    if (trivia) {
+      const storage = trivia.storage || {};
+      const usedGb = (Number(storage.bytes) || 0) / 1024 ** 3;
+      const limitGb = Number(storage.limit_gb) || 1;
+      const status = trivia.generating
+        ? "writing a question"
+        : trivia.enabled === false
+          ? "generation off"
+          : trivia.refill_active
+            ? "refilling in background"
+            : "idle";
+      lines.push(
+        `Trivia: ${trivia.unused || 0}/${trivia.bank_target || 100} ready · ${trivia.used || 0} used · ${usedGb.toFixed(3)} / ${limitGb} GB · ${status}`
+      );
+    }
     if (state.last_error) lines.push(`Last error: ${state.last_error}`);
     els.settingsMeta.textContent = lines.join("\n");
   }
@@ -957,6 +982,12 @@
     ensureMemoryAgeOption(memoryAge);
     els.cfgDistantMemoryAge.value = String(memoryAge);
     els.cfgStorageGb.value = String(Number(config.message_storage_gb) || 50);
+    els.cfgTriviaEnabled.checked = config.trivia_enabled !== false;
+    els.cfgTriviaBankTarget.value = String(Number(config.trivia_bank_target) || 100);
+    els.cfgTriviaRefillBelow.value = String(
+      config.trivia_refill_below != null ? Number(config.trivia_refill_below) : 80
+    );
+    els.cfgTriviaStorageGb.value = String(Number(config.trivia_storage_gb) || 1);
     const interval = Number(config.interval_seconds) || 90;
     ensureIntervalOption(interval);
     els.cfgInterval.value = String(interval);
@@ -994,6 +1025,10 @@
         distant_memory_percent: Number(els.cfgDistantMemoryPercent.value) || 0,
         distant_memory_min_age: Number(els.cfgDistantMemoryAge.value) || 50,
         message_storage_gb: Number(els.cfgStorageGb.value) || 50,
+        trivia_enabled: els.cfgTriviaEnabled.checked,
+        trivia_bank_target: Number(els.cfgTriviaBankTarget.value) || 100,
+        trivia_refill_below: Number(els.cfgTriviaRefillBelow.value) || 0,
+        trivia_storage_gb: Number(els.cfgTriviaStorageGb.value) || 1,
       };
       const res = await fetch("/api/mote/config", {
         method: "POST",
@@ -1382,6 +1417,30 @@
     }
   }
 
+  async function openGames() {
+    if (!els.gamesOverlay) return;
+    els.gamesOverlay.classList.remove("hidden");
+    if (els.gameTriviaSub) {
+      try {
+        const res = await fetch("/api/trivia/state", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          const unused = Number(data.unused) || 0;
+          const target = Number(data.bank_target) || 100;
+          els.gameTriviaSub.textContent = data.enabled === false
+            ? `Question generation is off · ${unused} ready`
+            : `${unused}/${target} questions ready · 10-question quiz`;
+        }
+      } catch (_) {
+        /* keep default subtitle */
+      }
+    }
+  }
+
+  function closeGames() {
+    if (els.gamesOverlay) els.gamesOverlay.classList.add("hidden");
+  }
+
   function bindEvents() {
     els.stage.addEventListener("pointerdown", (event) => {
       if (event.button !== undefined && event.button !== 0) return;
@@ -1405,8 +1464,18 @@
     });
 
     els.talkBtn.addEventListener("click", openChat);
-    els.typingBtn.addEventListener("click", () => {
+    els.gamesBtn.addEventListener("click", openGames);
+    els.gamesClose.addEventListener("click", closeGames);
+    els.gamesOverlay.addEventListener("click", (event) => {
+      if (event.target === els.gamesOverlay) closeGames();
+    });
+    els.gameTypingBtn.addEventListener("click", () => {
+      closeGames();
       if (window.TypingGame) TypingGame.open();
+    });
+    els.gameTriviaBtn.addEventListener("click", () => {
+      closeGames();
+      if (window.TriviaGame) TriviaGame.open();
     });
     els.settingsBtn.addEventListener("click", openSettings);
     els.fullscreenBtn.addEventListener("click", toggleFullscreen);
@@ -1440,7 +1509,14 @@
       const tag = (event.target && event.target.tagName) || "";
       const typingInInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
       if (event.key === "Escape") {
-        if (window.TypingGame && TypingGame.isOpen()) {
+        if (window.TriviaGame && TriviaGame.isOpen()) {
+          TriviaGame.close();
+        } else if (
+          els.gamesOverlay &&
+          !els.gamesOverlay.classList.contains("hidden")
+        ) {
+          closeGames();
+        } else if (window.TypingGame && TypingGame.isOpen()) {
           TypingGame.close();
         } else if (
           els.chatOverlay.classList.contains("hidden") &&
@@ -1457,6 +1533,8 @@
         (event.key === "f" || event.key === "F") &&
         !typingInInput &&
         !(window.TypingGame && TypingGame.isOpen()) &&
+        !(window.TriviaGame && TriviaGame.isOpen()) &&
+        els.gamesOverlay.classList.contains("hidden") &&
         els.chatOverlay.classList.contains("hidden") &&
         els.settingsOverlay.classList.contains("hidden") &&
         els.readerOverlay.classList.contains("hidden")
@@ -1477,6 +1555,12 @@
       TypingGame.init({
         randomUrl: "/api/mote/messages/random",
         scoresUrl: "/api/typing/scores",
+        source: "local",
+      });
+    }
+    if (window.TriviaGame) {
+      TriviaGame.init({
+        apiBase: "/api/trivia",
         source: "local",
       });
     }

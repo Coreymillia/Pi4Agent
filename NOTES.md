@@ -348,3 +348,47 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   `nws`/`weather`; `include_weather=1` found `nws`. Scene restored to original;
   mood-hold settings untouched.
 - Bumped `mote.css?v=8`, `mote.js?v=10`, `guest.js?v=5`. README updated.
+
+### Trivia with Mote + background question bank
+
+- Added shared **Games** menu on local Mote + `/guest` (Typing Speed Test,
+  Trivia with Mote). Keeps 3.5" header uncrowded; Escape closes overlays before
+  exiting desktop.
+- `app/trivia_store.py` (SQLite `data/trivia.db`): questions table with choices,
+  answer, category, `used`, `fingerprint` unique, `fact_key`; scores table; meta
+  for refill latch. Used questions are marked served, never re-served, and kept
+  until storage pruning. Storage limit default **1 GB** (`trivia_storage_gb`);
+  `enforce_limit` checkpoints WAL, deletes oldest used questions first (then
+  unused only if nothing used remains), and VACUUMs. Tested with reduced limits:
+  used rows pruned first, file reduced under limit.
+- Refill logic: target **100** unused, refill threshold **80** (after ~20 used).
+  `refill_active` latch fills 0→100 initially; stops at 100 (no questions
+  generated while full/idle); after 20 used resumes filling to 100. Background
+  worker pauses generation while a trivia session is active if bank has
+  unused questions; if bank is empty while playing, it generates one so play can
+  continue. Uses shared `inference_lock` and waits ~28s after each success so
+  Mote thoughts keep running (slightly less frequent during refill).
+- Generator accuracy iterations with Qwen 0.5B:
+  - Free-form generation produced valid format but wrong facts (e.g. Charlotte
+    Bronte question marked Wuthering Heights; capital 1781–89 marked Washington
+    D.C.).
+  - Full-thought/fact-rewrite prompts confused 0.5B (echoed examples/templates).
+  - Final hybrid: `app/trivia_facts.py` has 113 simple verified facts. Two short
+    model calls per question: (1) rewrite the fact question in different words,
+    (2) write three plausible wrong answers. Server inserts the correct answer,
+    shuffles choices, validates wording/keyword overlap/answer-not-revealed, and
+    runs a quick self-check (model answers its own MC question; mismatch rejects).
+    Fact keys in DB keep initial bank from repeating facts until exhausted.
+- API: `/api/trivia/state`, `/api/trivia/next?session_id=`, `/api/trivia/answer`,
+  `/api/trivia/session`, `/api/trivia/scores`; guest clients allowed under
+  `/api/trivia/`. `/api/mote/state` includes trivia summary for settings meta.
+- Settings → Trivia: generate toggle, bank target (100), refill below (80),
+  storage limit (1 GB); meta shows ready/used/storage/status.
+- Tested on Pi: Games menu + Trivia overlay (10-question rounds, answer
+  feedback, green correct / red wrong, Next, scores API smoke test cleaned);
+  first clean fact-seeded questions e.g. capital of Russia (Moscow), natural
+  satellite of Earth (The Moon), fastest bird in the sky. Rejections/retries
+  work (e.g. duplicate wrong answers, answer-revealing rewrites, self-check
+  mismatch). Test questions/scores cleaned; bank left filling in background.
+- Bumped `mote.css?v=9`, `mote.js?v=11`, `guest.js?v=6`, `trivia.js?v=2`,
+  `trivia.css?v=2`. Added Games/Trivia screenshots to README.

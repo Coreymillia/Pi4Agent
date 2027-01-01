@@ -227,6 +227,10 @@ DEFAULT_CONFIG = {
     "distant_memory_enabled": True,
     "distant_memory_percent": 12,
     "distant_memory_min_age": 50,
+    "trivia_enabled": True,
+    "trivia_bank_target": 100,
+    "trivia_refill_below": 80,
+    "trivia_storage_gb": 1.0,
 }
 
 DEFAULT_STATE = {
@@ -434,6 +438,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "quotes_enabled",
         "nws_feed_enabled",
         "distant_memory_enabled",
+        "trivia_enabled",
     ):
         if key in patch:
             updated[key] = bool(patch[key])
@@ -444,6 +449,8 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         ("nws_feed_percent", 0, 100),
         ("distant_memory_percent", 0, 100),
         ("distant_memory_min_age", 5, 1000),
+        ("trivia_bank_target", 10, 1000),
+        ("trivia_refill_below", 0, 999),
     ):
         if key in patch:
             try:
@@ -457,6 +464,15 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         except (TypeError, ValueError) as exc:
             raise ValueError("message_storage_gb must be a number") from exc
         updated["message_storage_gb"] = round(max(0.1, min(gb, 2000.0)), 2)
+    if "trivia_storage_gb" in patch:
+        try:
+            gb = float(patch["trivia_storage_gb"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("trivia_storage_gb must be a number") from exc
+        updated["trivia_storage_gb"] = round(max(0.05, min(gb, 50.0)), 2)
+    target = int(updated.get("trivia_bank_target", 100) or 100)
+    refill = int(updated.get("trivia_refill_below", max(0, target - 20)) or 0)
+    updated["trivia_refill_below"] = max(0, min(refill, max(0, target - 1)))
     for key in ("weather_lat", "weather_lon"):
         if key in patch:
             raw = str(patch[key] if patch[key] is not None else "").strip()

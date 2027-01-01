@@ -36,10 +36,12 @@ try:
     from guest_store import GuestStore
     from hw_stats import get_system_stats
     from mote import MoteEngine
+    from trivia import TriviaService
 except ImportError:  # when imported as app.server from the repo root
     from .guest_store import GuestStore
     from .hw_stats import get_system_stats
     from .mote import MoteEngine
+    from .trivia import TriviaService
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STATIC_DIR = REPO_ROOT / "app" / "static"
@@ -186,6 +188,7 @@ class ModelManager:
         self.inference_lock = threading.Lock()
         self.mote = None
         self.guest = None
+        self.trivia = None
 
     # ---- model paths / inspection -------------------------------------
 
@@ -556,7 +559,9 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return
             if path.startswith("/api/") and not (
-                path.startswith("/api/guest/") or path == "/api/typing/scores"
+                path.startswith("/api/guest/")
+                or path.startswith("/api/trivia/")
+                or path == "/api/typing/scores"
             ):
                 self._send_json(403, {"error": "guest mode"})
                 return
@@ -587,6 +592,9 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             payload = mote.get_payload()
             payload["guest"] = self._guest_activity_payload()
             payload["hardware"] = get_system_stats()
+            trivia = getattr(self.manager, "trivia", None)
+            if trivia is not None:
+                payload["trivia"] = trivia.state_payload()
             self._send_json(200, payload)
             return
         if path == "/api/mote/messages":
@@ -652,6 +660,32 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 self._send_json(404, {"error": "no archived thoughts"})
                 return
             self._send_json(200, record)
+            return
+        if path == "/api/trivia/state":
+            trivia = getattr(self.manager, "trivia", None)
+            if trivia is None:
+                self._send_json(503, {"error": "Trivia is not available"})
+                return
+            self._send_json(200, trivia.state_payload())
+            return
+        if path == "/api/trivia/next":
+            trivia = getattr(self.manager, "trivia", None)
+            if trivia is None:
+                self._send_json(503, {"error": "Trivia is not available"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            session_id = self._clean_session_id((qs.get("session_id") or [""])[0])
+            question = trivia.next_question(session_id)
+            self._send_json(
+                200, {"question": question, "state": trivia.state_payload()}
+            )
+            return
+        if path == "/api/trivia/scores":
+            trivia = getattr(self.manager, "trivia", None)
+            if trivia is None:
+                self._send_json(503, {"error": "Trivia is not available"})
+                return
+            self._send_json(200, {"scores": trivia.scores(10)})
             return
         if path == "/api/guest/state":
             guest = self.manager.guest
@@ -1086,6 +1120,69 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             200, {"ok": True, "entry": entry, "scores": guest.typing_scores(10)}
         )
 
+    def _handle_trivia_session(self) -> None:
+        trivia = getattr(self.manager, "trivia", None)
+        if trivia is None:
+            self._send_json(503, {"error": "Trivia is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id")) or "local"
+        active = bool(body.get("active", True))
+        trivia.touch_session(session_id, active)
+        self._send_json(
+            200, {"ok": True, "active": active, "state": trivia.state_payload()}
+        )
+
+    def _handle_trivia_answer(self) -> None:
+        trivia = getattr(self.manager, "trivia", None)
+        if trivia is None:
+            self._send_json(503, {"error": "Trivia is not available"})
+            return
+        try:
+            body = self._read_json()
+            question_id = int(body.get("question_id"))
+            choice = int(body.get("choice"))
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"error": f"invalid answer: {exc}"})
+            return
+        if not (0 <= choice <= 3):
+            self._send_json(400, {"error": "choice must be 0-3"})
+            return
+        session_id = self._clean_session_id(body.get("session_id")) or "local"
+        result = trivia.check_answer(question_id, choice, session_id)
+        if result is None:
+            self._send_json(404, {"error": "question not found"})
+            return
+        self._send_json(200, result)
+
+    def _handle_trivia_score_post(self) -> None:
+        trivia = getattr(self.manager, "trivia", None)
+        if trivia is None:
+            self._send_json(503, {"error": "Trivia is not available"})
+            return
+        try:
+            body = self._read_json()
+            score = int(body.get("score", 0))
+            total = int(body.get("total", 0))
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"error": f"invalid trivia score: {exc}"})
+            return
+        if not (1 <= total <= 100 and 0 <= score <= total):
+            self._send_json(400, {"error": "trivia score values out of range"})
+            return
+        source = "guest" if self._is_guest_client() else str(body.get("source") or "local")
+        if source not in ("local", "guest"):
+            source = "local"
+        session_id = self._clean_session_id(body.get("session_id")) or ""
+        entry = trivia.add_score(score, total, source, session_id)
+        self._send_json(
+            200, {"ok": True, "entry": entry, "scores": trivia.scores(10)}
+        )
+
     def do_POST(self) -> None:  # noqa: N802
         if getattr(self.server, "portal_only", False):
             self._portal_redirect()
@@ -1093,7 +1190,9 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         guest_client = self._is_guest_client()
         if guest_client and path.startswith("/api/") and not (
-            path.startswith("/api/guest/") or path == "/api/typing/scores"
+            path.startswith("/api/guest/")
+            or path.startswith("/api/trivia/")
+            or path == "/api/typing/scores"
         ):
             self._send_json(403, {"error": "guest mode"})
             return
@@ -1122,6 +1221,12 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_guest_chat_delete()
         elif path == "/api/typing/scores":
             self._handle_typing_score_post()
+        elif path == "/api/trivia/session":
+            self._handle_trivia_session()
+        elif path == "/api/trivia/answer":
+            self._handle_trivia_answer()
+        elif path == "/api/trivia/scores":
+            self._handle_trivia_score_post()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -1173,6 +1278,10 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._send_json(400, {"error": str(exc)})
             return
+        trivia = getattr(self.manager, "trivia", None)
+        if trivia is not None:
+            trivia.on_config_updated()
+            payload["trivia"] = trivia.state_payload()
         self._send_json(200, payload)
 
     def _handle_mote_close_window(self) -> None:
@@ -1395,6 +1504,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.mote = mote
     guest = GuestStore(mote.state_dir / "guest.db")
     manager.guest = guest
+    trivia = TriviaService(manager, mote.state_dir)
+    manager.trivia = trivia
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True
@@ -1453,6 +1564,9 @@ def main(argv: list[str] | None = None) -> int:
     else:
         log("  mote: disabled via PI4AGENT_MOTE")
 
+    trivia.start()
+    log("  trivia: background question bank enabled (open /mote -> Games -> Trivia)")
+
     try:
         httpd.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
@@ -1462,6 +1576,7 @@ def main(argv: list[str] | None = None) -> int:
             portal_httpd.shutdown()
             portal_httpd.server_close()
         httpd.server_close()
+        trivia.stop()
         mote.stop()
         manager.stop()
         if manager.guest is not None:

@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#05070b">
   <title>Mote Guest</title>
-  <link rel="stylesheet" href="/mote.css?v=8">
+  <link rel="stylesheet" href="/mote.css?v=9">
   <link rel="stylesheet" href="/typing.css?v=1">
+  <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/guest.css?v=2">
 </head>
 <body class="guest-body">
@@ -72,7 +73,7 @@
     </div>
 
     <div class="corner-controls">
-      <button id="typing-btn" class="corner-btn" type="button" title="Typing speed test">Typing Game</button>
+      <button id="games-btn" class="corner-btn" type="button" title="Games">Games</button>
       <button id="talk-btn" class="corner-btn" type="button" title="Talk to Mote">Talk</button>
     </div>
 
@@ -94,6 +95,25 @@
     </div>
   </section>
 
+  <div id="games-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Games">
+    <div class="panel games-panel">
+      <div class="panel-head">
+        <span>Games</span>
+        <button id="games-close" class="close-btn" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="games-body">
+        <button id="game-typing" class="game-choice" type="button">
+          <strong>Typing Speed Test</strong>
+          <span>Type a random thought from Mote's archive.</span>
+        </button>
+        <button id="game-trivia" class="game-choice" type="button">
+          <strong>Trivia with Mote</strong>
+          <span id="game-trivia-sub">A 10-question quiz with Mote as host.</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div id="chat-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Talk to Mote">
     <div class="panel chat-panel">
       <div class="panel-head">
@@ -113,6 +133,7 @@
   </div>
 
   <script src="/typing.js?v=1"></script>
-  <script src="/guest.js?v=5"></script>
+  <script src="/trivia.js?v=2"></script>
+  <script src="/guest.js?v=6"></script>
 </body>
 </html>

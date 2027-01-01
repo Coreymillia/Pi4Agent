@@ -37,6 +37,10 @@ It doesn't have a mission. It doesn't need to solve problems. It just keeps thin
 | --- | --- |
 | ![Guest page on MOTEGuestWiFi](assets/screenshots/guest-page.png) | ![Typing game overlay](assets/screenshots/typing-game.png) |
 
+| Trivia with Mote | Games Menu |
+| --- | --- |
+| ![Trivia question overlay](assets/screenshots/trivia-game.png) | ![Games menu with Typing and Trivia](assets/screenshots/games-menu.png) |
+
 ## The Pi4Agent stack
 
 Mote runs on **Pi4Agent**, a tiny, dependency-free local AI stack for running
@@ -104,22 +108,48 @@ models from the UI restarts `llama-server` with the new GGUF.
   `/guest`; admin/settings APIs are blocked (403) for them. Guest app endpoints
   live under `/api/guest/*` and `/api/typing/scores`.
 - Guest page mirrors Mote (thoughts, random replay, weather) with header
-  **Typing Game** + **Talk**, a visitor counter, a **NEW / past** playback
+  **Games** + **Talk**, a visitor counter, a **NEW / past** playback
   indicator, and a **Guestbook** section at the bottom. No settings/sleep/exit
   controls are exposed.
 - Guest chat history is stored per browser session in `data/guest.db`; the
   **Delete chat history on close** checkbox next to the chat input deletes that
   session's chat turns when the chat panel or tab closes.
 
-## Typing Speed Test game
+## Games menu
 
-- Header **Typing** button on local Mote (and **Typing Game** on `/guest`) opens
-  the shared typing overlay.
+- Header **Games** button on local Mote and `/guest` opens a compact menu with
+  **Typing Speed Test** and **Trivia with Mote** (keeps the 3.5" header uncrowded).
+- Escape closes the open game/overlay first; local Mote exits to desktop only
+  when no overlay is open.
+
+### Typing Speed Test
+
 - Uses a random archived Mote thought (filtered to a sensible length), tracks
   live WPM / accuracy / time, and shows top scores from `data/guest.db`.
 - Scores saved through `GET/POST /api/typing/scores` (`source: local|guest`).
-- Local Mote Escape closes the typing overlay first; guest Escape closes typing
-  or chat.
+
+### Trivia with Mote
+
+- 10-question multiple-choice rounds with instant feedback, final score, and a
+  local/guest leaderboard stored in `data/trivia.db`.
+- **Background bank:** while no trivia game is open, a generator fills a bank
+  of up to **100** unused questions. It pauses generation while a game is
+  active (unless the bank is empty, so play can still make progress), and does
+  nothing when the bank is full. After 20 have been used (unused reaches 80) it
+  refills back to 100 in the background, with a ~28s pause between questions
+  while sharing the inference lock with Mote thoughts.
+- **Used once:** each question is marked used when served and kept as memory so
+  it is not regenerated until storage pruning deletes it. Oldest used questions
+  are deleted first when `data/trivia.db` reaches the **1 GB** storage limit
+  (configurable); unused questions are kept as long as possible.
+- **Accuracy guard:** Qwen 0.5B alone invented wrong facts/answers, so the
+  generator draws from 113 simple verified facts in `app/trivia_facts.py` and
+  makes two short model calls: rewrite the question, then list three wrong
+  answers. The correct answer is inserted server-side, choices are shuffled,
+  and a quick self-check rejects questions the model disagrees with.
+- **Settings → Trivia:** toggle question generation, bank target (default
+  100), refill threshold (default 80), and game storage limit (default 1 GB).
+  Settings meta shows ready/used counts, storage, and generator status.
 
 ## Mote (autonomous presence) — `/mote`
 
@@ -190,7 +220,8 @@ Mote settings live in `data/mote_config.json` (enabled, interval, sleep,
 interval/screensaver, device_screen_enabled, scene, mood_hold_enabled,
 mood_hold, mood_hold_hours, message_storage_gb, weather_*, wiki_*, quotes_*,
 nws_feed_*, distant_memory_enabled, distant_memory_percent,
-distant_memory_min_age). Set `PI4AGENT_MOTE=0` to disable the background
+distant_memory_min_age, trivia_enabled, trivia_bank_target,
+trivia_refill_below, trivia_storage_gb). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for
@@ -336,6 +367,11 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET/POST` | `/api/guest/chat` | Load guest chat history / stream guest chat |
 | `POST` | `/api/guest/chat/delete` | Delete a guest session's chat history |
 | `GET/POST` | `/api/typing/scores` | Typing game top scores / save score |
+| `GET` | `/api/trivia/state` | Trivia bank counts, storage, generator status |
+| `GET` | `/api/trivia/next?session_id=` | Serve the next unused trivia question |
+| `POST` | `/api/trivia/answer` | Check a trivia answer |
+| `POST` | `/api/trivia/session` | Trivia game open/close heartbeat (pauses generation) |
+| `GET/POST` | `/api/trivia/scores` | Trivia leaderboard / save round score |
 
 ## Project layout
 
@@ -349,7 +385,11 @@ Pi4Agent/
 │   ├── feeds.py           # NWS weather cache + Wikipedia/quote fetchers
 │   ├── message_store.py   # segmented archive with GB limit/pruning
 │   ├── guest_store.py     # SQLite: visitors, guestbook, guest chats, scores
-│   └── static/            # chat/mote/guest pages + typing.js/typing.css
+│   ├── trivia.py          # background trivia generator + game service
+│   ├── trivia_store.py    # SQLite trivia bank/scores + GB pruning
+│   ├── trivia_facts.py    # curated simple facts for reliable trivia
+│   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
+│   └── static/            # chat/mote/guest pages + typing/trivia games
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi

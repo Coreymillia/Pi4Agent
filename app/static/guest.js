@@ -16,7 +16,12 @@
     playStatus: $("play-status"),
     playStatusIcon: $("play-status-icon"),
     playStatusText: $("play-status-text"),
-    typingBtn: $("typing-btn"),
+    gamesBtn: $("games-btn"),
+    gamesOverlay: $("games-overlay"),
+    gamesClose: $("games-close"),
+    gameTypingBtn: $("game-typing"),
+    gameTriviaBtn: $("game-trivia"),
+    gameTriviaSub: $("game-trivia-sub"),
     talkBtn: $("talk-btn"),
     chatOverlay: $("chat-overlay"),
     chatMessages: $("chat-messages"),
@@ -847,9 +852,43 @@
 
   // ---- events / init --------------------------------------------------
 
+  async function openGames() {
+    if (!els.gamesOverlay) return;
+    els.gamesOverlay.classList.remove("hidden");
+    if (els.gameTriviaSub) {
+      try {
+        const res = await fetch("/api/trivia/state", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          const unused = Number(data.unused) || 0;
+          const target = Number(data.bank_target) || 100;
+          els.gameTriviaSub.textContent = data.enabled === false
+            ? `Question generation is off · ${unused} ready`
+            : `${unused}/${target} questions ready · 10-question quiz`;
+        }
+      } catch (_) {
+        /* keep default subtitle */
+      }
+    }
+  }
+
+  function closeGames() {
+    if (els.gamesOverlay) els.gamesOverlay.classList.add("hidden");
+  }
+
   function bindEvents() {
-    els.typingBtn.addEventListener("click", () => {
+    els.gamesBtn.addEventListener("click", openGames);
+    els.gamesClose.addEventListener("click", closeGames);
+    els.gamesOverlay.addEventListener("click", (event) => {
+      if (event.target === els.gamesOverlay) closeGames();
+    });
+    els.gameTypingBtn.addEventListener("click", () => {
+      closeGames();
       if (window.TypingGame) TypingGame.open();
+    });
+    els.gameTriviaBtn.addEventListener("click", () => {
+      closeGames();
+      if (window.TriviaGame) TriviaGame.open();
     });
     els.talkBtn.addEventListener("click", openChat);
     els.chatClose.addEventListener("click", closeChat);
@@ -861,6 +900,14 @@
 
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
+      if (window.TriviaGame && TriviaGame.isOpen()) {
+        TriviaGame.close();
+        return;
+      }
+      if (els.gamesOverlay && !els.gamesOverlay.classList.contains("hidden")) {
+        closeGames();
+        return;
+      }
       if (window.TypingGame && TypingGame.isOpen()) {
         TypingGame.close();
         return;
@@ -894,6 +941,13 @@
       TypingGame.init({
         randomUrl: "/api/guest/messages/random",
         scoresUrl: "/api/typing/scores",
+        source: "guest",
+        getSessionId: () => sessionId,
+      });
+    }
+    if (window.TriviaGame) {
+      TriviaGame.init({
+        apiBase: "/api/trivia",
         source: "guest",
         getSessionId: () => sessionId,
       });
