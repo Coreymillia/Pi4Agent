@@ -14,10 +14,6 @@ Restart=on-failure
 RestartSec=5
 Environment=PI4AGENT_HOST=0.0.0.0
 Environment=PI4AGENT_PORT=8000
-# Reduced from 4 to 2 threads as a temporary measure for an under-voltage
-# power supply (vcgencmd get_throttled showed 0x50005). Raise/remove once the
-# Pi has a solid 5V 3A supply.
-Environment=PI4AGENT_THREADS=2
 
 [Install]
 WantedBy=multi-user.target

@@ -84,8 +84,8 @@ planned next.
 > **Power stability:** check `vcgencmd get_throttled`. `0x50005` means the Pi is
 > actively under-voltage/throttling and has been throttled. On this Pi that
 > caused crashes and lost recent files on the SD card. Use a solid 5V 3A supply
-> and short cable; until then `deploy/pi4agent.service` pins the engine to 2
-> threads (`PI4AGENT_THREADS=2`) to reduce peak current.
+> and short cable. The service now runs at the default 4 threads; adjust via
+> `PI4AGENT_THREADS` if needed.
 
 ## Run the WebUI on the Pi
 
