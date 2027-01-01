@@ -44,6 +44,25 @@
 - Still open: Qwen 0.5B echoes recent thoughts (Phase 3 prompt tune); Phase 2
   3.5" HAT enablement; weather/wiki feeds.
 
+## Day 2 — Phase 2 (3.5" HAT enablement) — in progress
+
+Software probe results:
+- Only `HDMI-A-1` (800x480) is registered; no DSI/SPI DRM output.
+- No `/dev/spidev*`, no `/dev/i2c-1` (only i2c-20/21 for HDMI DDC), no touch input.
+- SPI and I2C are commented out in `/boot/firmware/config.txt`; no HAT ID EEPROM.
+- Available overlays include `piscreen`, `piscreen2r`, `pitft35-resistive`,
+  `tinylcd35`, `fbtft`, `ads7846`, `ads7846` touch, `goodix`, `ilitek251x`,
+  `vc4-kms-dsi-generic`, `vc4-kms-dsi-waveshare-panel*`.
+- Kernel modules present: fbtft + fb_ili9486/ili9481/ili9341/ili9325, ads7846,
+  edt-ft5x06, goodix_ts, DRM ili9486/ili9341/panel-mipi-dbi.
+- `autotouch` package installed (automatic touch-to-display mapping for labwc).
+- Waveshare DSI overlays do not list a 3.5" 480x320 panel -> likely SPI display
+  (ILI9486/HX8357D + resistive XPT2046/ADS7846 or capacitive FT6236).
+
+Blocked on physical identification: user to power off, remove HAT and report
+back-label text/model, connector type (40-pin GPIO vs DSI ribbon), touch type
+(resistive vs capacitive), and photos if available.
+
 ---
 
 # Resume Notes — morning session
