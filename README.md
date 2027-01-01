@@ -1,9 +1,47 @@
-# Pi4Agent
+# Mote — An Autonomous AI Art Experiment
 
-A tiny, dependency-free chat WebUI for running local GGUF models with
-[llama.cpp](https://github.com/ggml-org/llama.cpp) on a Raspberry Pi 4 (4 GB).
+**A little machine with a mind of its own.**
 
-V1 includes:
+Mote is an experimental autonomous AI presence running entirely on a Raspberry Pi 4 (4GB RAM). Powered by a locally hosted Qwen 2.5 0.5B language model, it spends its time generating an ongoing stream of strange thoughts, random observations, peculiar questions, shifting moods, and occasionally incomprehensible nonsense.
+
+Mote doesn't wait for someone to ask it a question. It thinks on its own, continuously creating new material without human prompting. Every thought becomes part of an ever-growing archive that can be revisited, replayed, or explored.
+
+This isn't an attempt to build a particularly useful AI assistant. It's an exploration of what happens when you give a small local language model a personality, a little autonomy, and somewhere to exist.
+
+### What makes Mote interesting?
+
+- **Autonomous thinking:** Generates new thoughts on its own, roughly every couple of minutes.
+- **Local AI:** Runs Qwen 2.5 0.5B locally through llama.cpp. No cloud AI API required for its thoughts.
+- **An evolving personality:** Develops different moods, observations, and recurring curiosities.
+- **Endless archive:** Saves its thoughts and conversations for random playback and exploration.
+- **Interaction:** Visitors can touch, talk to, and interact with Mote.
+- **Living display:** An animated visual presence with multiple scenes, moods, and environmental awareness.
+
+Mote is part art installation, part AI experiment, and part digital oddity.
+
+It doesn't have a mission. It doesn't need to solve problems. It just keeps thinking.
+
+**Sometimes what it comes up with is interesting. Sometimes it's completely ridiculous. That's the point.**
+
+## Screenshots
+
+| Classic | Window Scene |
+| --- | --- |
+| ![Mote classic dark scene](assets/screenshots/mote-classic.png) | ![Mote Window scene](assets/screenshots/mote-window.png) |
+
+| Meadow Scene | Held Mood — Cranky (3.5" SPI screen) |
+| --- | --- |
+| ![Mote Meadow scene](assets/screenshots/mote-meadow.png) | ![Mote cranky mood on the 3.5 inch screen](assets/screenshots/mote-mood-cranky.png) |
+
+| Guest Page (`/guest`) | Typing Game |
+| --- | --- |
+| ![Guest page on MOTEGuestWiFi](assets/screenshots/guest-page.png) | ![Typing game overlay](assets/screenshots/typing-game.png) |
+
+## The Pi4Agent stack
+
+Mote runs on **Pi4Agent**, a tiny, dependency-free local AI stack for running
+local GGUF models with [llama.cpp](https://github.com/ggml-org/llama.cpp) on a
+Raspberry Pi 4 (4 GB). It includes:
 
 - A local chat interface served from the Pi (plain HTML/CSS/JS).
 - A Python 3 standard-library server — no pip installs needed on the device.
