@@ -177,6 +177,12 @@ models from the UI restarts `llama-server` with the new GGUF.
   remove; **Reset defaults** restores defaults. Bindings are saved per browser
   in `localStorage` (`pi4agent_tetris_bindings_v2`). Keyboard keys, controller
   buttons (A/B/X/Y/LB/RB/Start/D-pad/etc.), and stick axes are supported.
+- **Handling (DAS / ARR):** adjustable hold delay (DAS, default 100 ms) and
+  auto-repeat rate (ARR, default 33 ms), saved in `localStorage`
+  (`pi4agent_tetris_handling_v1`). Release overshoot (one extra repeat just
+  after letting go) is normal DAS/ARR release latency; a higher ARR value
+  (slower repeat) reduces it. Stick axes also use release hysteresis
+  (press > 0.55, release < 0.25) to stop sooner as the stick recenters.
 - **Default keyboard:** ←/→ move, ↑ or Space hard drop, ↓ soft drop, X rotate
   CW, Z rotate CCW, C hold, Enter play again; Escape cancels capture/closes map
   or overlay.

@@ -499,3 +499,20 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   (Remote wlrctl keyboard events are flaky across the two kiosk windows, so
   final physical key/controller capture should be confirmed on the actual
   keyboard/pad.)
+
+### Tetris handling: DAS / ARR + release overshoot
+
+- User observed holding Left/Right leaves one extra step after release. This is
+  DAS/ARR release overshoot: the last auto-repeat fires just before the release
+  is processed (especially with controller polling + display latency).
+- Added MAP panel handling controls:
+  - Hold delay (DAS): 60/80/100/120/160/200 ms (default 100 ms).
+  - Repeat rate (ARR): 16/25/33/50/66 ms (default 33 ms); higher ms = slower
+    repeat and fewer overshoots, lower = faster.
+  - Saved in `localStorage["pi4agent_tetris_handling_v1"]`; Reset defaults resets
+    bindings + handling.
+- Stick axis bindings now use hysteresis (press > 0.55, release < 0.25, reset on
+  no gamepad/clearHeld) so recentering stops movement sooner. Keyboard and
+  D-pad button releases already stop immediately on keyup/poll.
+- Bumped `tetris.js?v=7`, `tetris.css?v=4`. Verified MAP panel renders DAS/ARR
+  selects above binding rows on 480×320; left open on SPI for tuning.

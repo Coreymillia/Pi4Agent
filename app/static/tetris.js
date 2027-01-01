@@ -3,9 +3,9 @@
 
   const COLS = 10;
   const ROWS = 20;
-  const DAS_DELAY = 0.10;
-  const DAS_REPEAT = 0.033;
   const HELD_ACTIONS = new Set(["left", "right", "soft_drop"]);
+  const DEFAULT_HANDLING = { dasMs: 100, arrMs: 33 };
+  const HANDLING_STORAGE_KEY = "pi4agent_tetris_handling_v1";
 
   const BASE_PIECES = [
     [[0, 0], [1, 0], [2, 0], [3, 0]],
@@ -114,7 +114,38 @@
     }
   }
 
+  function clampInt(value, lo, hi, fallback) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(lo, Math.min(hi, Math.round(n)));
+  }
+
+  function loadHandling() {
+    const out = { ...DEFAULT_HANDLING };
+    try {
+      if (typeof localStorage === "undefined") return out;
+      const raw = JSON.parse(localStorage.getItem(HANDLING_STORAGE_KEY) || "null");
+      if (!raw || typeof raw !== "object") return out;
+      out.dasMs = clampInt(raw.dasMs, 20, 500, DEFAULT_HANDLING.dasMs);
+      out.arrMs = clampInt(raw.arrMs, 10, 250, DEFAULT_HANDLING.arrMs);
+    } catch (_) {
+      /* ignore corrupt storage */
+    }
+    return out;
+  }
+
+  function saveHandling() {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(HANDLING_STORAGE_KEY, JSON.stringify(handling));
+    } catch (_) {
+      /* ignore storage failures */
+    }
+  }
+
   let bindings = loadBindings();
+  let handling = loadHandling();
+  let axisActive = {};
 
   const cfg = { showTouch: false };
   let els = null;
@@ -628,6 +659,28 @@
               <button id="tetris-map-close" class="tetris-map-btn" type="button">Done</button>
             </div>
             <div id="tetris-map-capture" class="tetris-map-capture hidden"></div>
+            <div class="tetris-handling">
+              <label>Hold delay (DAS)
+                <select id="tetris-das">
+                  <option value="60">60 ms</option>
+                  <option value="80">80 ms</option>
+                  <option value="100">100 ms</option>
+                  <option value="120">120 ms</option>
+                  <option value="160">160 ms</option>
+                  <option value="200">200 ms</option>
+                </select>
+              </label>
+              <label>Repeat rate (ARR)
+                <select id="tetris-arr">
+                  <option value="16">16 ms (very fast)</option>
+                  <option value="25">25 ms (fast)</option>
+                  <option value="33">33 ms (default)</option>
+                  <option value="50">50 ms (controlled)</option>
+                  <option value="66">66 ms (slow)</option>
+                </select>
+              </label>
+              <span class="tetris-handling-note">Higher ARR = fewer release overshoots.</span>
+            </div>
           </div>
           <div id="tetris-map-list" class="tetris-map-list"></div>
         </div>
@@ -666,6 +719,8 @@
       mapReset: document.getElementById("tetris-map-reset"),
       mapClose: document.getElementById("tetris-map-close"),
       mapCapture: document.getElementById("tetris-map-capture"),
+      handlingDas: document.getElementById("tetris-das"),
+      handlingArr: document.getElementById("tetris-arr"),
       playBtn: document.getElementById("tetris-play"),
       closeBtn: document.getElementById("tetris-close"),
       canvas: document.getElementById("tetris-canvas"),
@@ -681,6 +736,16 @@
       result.mapBtn.addEventListener("click", toggleMap);
       result.mapClose.addEventListener("click", closeMap);
       result.mapReset.addEventListener("click", resetBindings);
+      result.handlingDas.addEventListener("change", () => {
+        handling.dasMs = clampInt(result.handlingDas.value, 20, 500, DEFAULT_HANDLING.dasMs);
+        saveHandling();
+        updateHandlingUI();
+      });
+      result.handlingArr.addEventListener("change", () => {
+        handling.arrMs = clampInt(result.handlingArr.value, 10, 250, DEFAULT_HANDLING.arrMs);
+        saveHandling();
+        updateHandlingUI();
+      });
       overlay.addEventListener("click", (event) => {
         if (event.target === overlay) close();
       });
@@ -729,7 +794,30 @@
     gamepadHeld = new Set();
     holdTimers = new Map();
     gpActionStates = {};
+    axisActive = {};
     capturePadSnapshot = null;
+  }
+
+  function ensureOption(select, value, label) {
+    if (!select) return;
+    const str = String(value);
+    if (!Array.from(select.options).some((opt) => opt.value === str)) {
+      const opt = document.createElement("option");
+      opt.value = str;
+      opt.textContent = label;
+      select.appendChild(opt);
+    }
+    select.value = str;
+  }
+
+  function updateHandlingUI() {
+    if (!els) return;
+    if (els.handlingDas) {
+      ensureOption(els.handlingDas, handling.dasMs, `${handling.dasMs} ms`);
+    }
+    if (els.handlingArr) {
+      ensureOption(els.handlingArr, handling.arrMs, `${handling.arrMs} ms`);
+    }
   }
 
   function openMap() {
@@ -740,6 +828,7 @@
     clearHeld();
     els.panel.classList.add("mapping");
     els.mapBtn.classList.add("active");
+    updateHandlingUI();
     renderMap();
     updateCaptureUI();
   }
@@ -819,10 +908,13 @@
 
   function resetBindings() {
     bindings = cloneBindings(DEFAULT_BINDINGS);
+    handling = { ...DEFAULT_HANDLING };
     captureAction = null;
     capturePadSnapshot = null;
     clearHeld();
     saveBindings();
+    saveHandling();
+    updateHandlingUI();
     if (mapOpen) renderMap();
     updateCaptureUI();
   }
@@ -1037,7 +1129,12 @@
       const idx = Number(parts[2]);
       const sign = Number(parts[3]);
       const value = axis(idx);
-      return sign > 0 ? value > 0.65 : value < -0.65;
+      const was = Boolean(axisActive[binding]);
+      const active = sign > 0
+        ? (was ? value > 0.25 : value > 0.55)
+        : (was ? value < -0.25 : value < -0.55);
+      axisActive[binding] = active;
+      return active;
     }
     return false;
   }
@@ -1059,6 +1156,7 @@
     }
     if (!gp) {
       gpActionStates = {};
+      axisActive = {};
       capturePadSnapshot = null;
       return result;
     }
@@ -1107,9 +1205,10 @@
 
     const current = {};
     for (const action of ACTION_ORDER) {
-      const active = (bindings[action] || []).some((b) =>
-        padBindingActive(b, pressed, axis)
-      );
+      let active = false;
+      for (const b of bindings[action] || []) {
+        if (padBindingActive(b, pressed, axis)) active = true;
+      }
       current[action] = active;
       if (HELD_ACTIONS.has(action)) {
         if (active) result.held.add(action);
@@ -1164,9 +1263,13 @@
       if (!holdTimers.has(action)) {
         performAction(action);
         if (game.mode !== "playing") return;
-        holdTimers.set(action, { elapsed: 0, nextRepeat: DAS_DELAY });
+        holdTimers.set(action, {
+          elapsed: 0,
+          nextRepeat: Math.max(0.02, handling.dasMs / 1000),
+        });
       }
     }
+    const arr = Math.max(0.01, handling.arrMs / 1000);
     for (const action of HELD_ACTIONS) {
       const st = holdTimers.get(action);
       if (!st) continue;
@@ -1175,9 +1278,9 @@
       while (game.mode === "playing" && st.elapsed >= st.nextRepeat && guard < 6) {
         guard += 1;
         performAction(action);
-        st.nextRepeat += DAS_REPEAT;
+        st.nextRepeat += arr;
       }
-      if (st.elapsed > st.nextRepeat + 0.5) st.nextRepeat = st.elapsed + DAS_REPEAT;
+      if (st.elapsed > st.nextRepeat + 0.5) st.nextRepeat = st.elapsed + arr;
     }
   }
 
