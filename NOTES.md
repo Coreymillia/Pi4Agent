@@ -322,3 +322,29 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
 - Added screenshots from earlier local captures under `assets/screenshots/`:
   classic, Window scene, Meadow scene, cranky held mood on the 3.5" SPI screen,
   guest page, and typing game overlay.
+
+### Header hardware stats, NEW/past playback badge, weather replay filter
+
+- Added `app/hw_stats.py` (stdlib, 1.5s cache) reading CPU temp, `/proc/meminfo`
+  RAM used/total, `/proc/loadavg`, root disk free/total, uptime. Included as
+  `hardware` in `/api/mote/state` (local Mote only). Header line shows
+  `temp · RAM used/total · load`; title tooltip has detailed values.
+- Local + guest header playback badge: `NEW #id` with animated sparkle icon
+  when a newly generated thought plays; history-icon `#id · time` (today) or
+  `#id · Mon D` (older) for archived replays. Initial page load and wake from
+  sleep show latest as archived, not NEW; true new thoughts arriving later get
+  NEW. Full timestamp is in the badge title. Fits within 3.5" header.
+- Past weather messages: `MessageStore.random_thought()` now accepts
+  `exclude_sources`; both `/api/mote/messages/random` and
+  `/api/guest/messages/random` skip `nws` / `weather` sources by default
+  (`include_weather=1` override for debugging). Guest state history now includes
+  `source` so JS fallback replay also filters weather; guest random response
+  includes `source` for typing/debug consistency. Fixed MoteEngine wrapper to
+  forward `exclude_sources` / `max_id`.
+- Pi verification: header renders on SPI (480×320) + HDMI in classic, Window,
+  and Meadow scenes; hardware line fits with visitor bell; `NEW #130` captured
+  during a live Think now; past badge no longer clips after shortening to
+  `#id · time`. Random endpoint test: 80 local + 40 guest pulls, zero
+  `nws`/`weather`; `include_weather=1` found `nws`. Scene restored to original;
+  mood-hold settings untouched.
+- Bumped `mote.css?v=8`, `mote.js?v=10`, `guest.js?v=5`. README updated.

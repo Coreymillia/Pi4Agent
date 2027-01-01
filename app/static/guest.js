@@ -13,6 +13,9 @@
     weatherAlerts: $("weather-alerts"),
     guestBadge: $("guest-badge"),
     clock: $("clock"),
+    playStatus: $("play-status"),
+    playStatusIcon: $("play-status-icon"),
+    playStatusText: $("play-status-text"),
     typingBtn: $("typing-btn"),
     talkBtn: $("talk-btn"),
     chatOverlay: $("chat-overlay"),
@@ -84,6 +87,20 @@
   let currentScene = "classic";
   let lastWindowWeatherSig = "";
   let wasMoodHeld = false;
+  let initialized = false;
+
+  const MONTHS = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  ];
+  const PLAY_ICON_NEW =
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+    '<path d="M12 1.8l2.4 6.2 6.2 2.4-6.2 2.4L12 19l-2.4-6.2L3.4 10.4l6.2-2.4L12 1.8z"/>' +
+    '<circle cx="19.2" cy="4.8" r="1.6"/></svg>';
+  const PLAY_ICON_PAST =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6V12l3 2"/></svg>';
 
   // ---- session --------------------------------------------------------
 
@@ -208,7 +225,79 @@
     }
   }
 
-  // ---- clock / scenes / window weather --------------------------------
+  // ---- clock / play status / scenes / window weather ------------------
+
+  function isReplayable(item) {
+    if (!item) return false;
+    const source = String(item.source || "").toLowerCase();
+    return source !== "nws" && source !== "weather";
+  }
+
+  function mstDateForTs(tsSeconds) {
+    const ms = Number(tsSeconds) * 1000;
+    if (!Number.isFinite(ms) || ms <= 0) return null;
+    return new Date(ms - 7 * 60 * 60 * 1000);
+  }
+
+  function formatMstTime(date) {
+    let h = date.getUTCHours();
+    const m = date.getUTCMinutes();
+    const suffix = h >= 12 ? "PM" : "AM";
+    h = h % 12;
+    if (h === 0) h = 12;
+    return `${h}:${String(m).padStart(2, "0")} ${suffix}`;
+  }
+
+  function formatMessageWhen(ts) {
+    const past = mstDateForTs(ts);
+    if (!past) return "";
+    const now = mstDate();
+    const time = formatMstTime(past);
+    const sameDay =
+      past.getUTCFullYear() === now.getUTCFullYear() &&
+      past.getUTCMonth() === now.getUTCMonth() &&
+      past.getUTCDate() === now.getUTCDate();
+    if (sameDay) return time;
+    if (past.getUTCFullYear() === now.getUTCFullYear()) {
+      return `${MONTHS[past.getUTCMonth()]} ${past.getUTCDate()}`;
+    }
+    return `${MONTHS[past.getUTCMonth()]} '${String(past.getUTCFullYear()).slice(-2)}`;
+  }
+
+  function formatFullWhen(ts) {
+    const past = mstDateForTs(ts);
+    if (!past) return "";
+    return `${MONTHS[past.getUTCMonth()]} ${past.getUTCDate()}, ${past.getUTCFullYear()} ${formatMstTime(past)} MST`;
+  }
+
+  function hidePlayStatus() {
+    if (!els.playStatus) return;
+    els.playStatus.classList.add("hidden");
+  }
+
+  function updatePlayStatus(entry, isNew) {
+    if (!els.playStatus || !entry) {
+      hidePlayStatus();
+      return;
+    }
+    const id = entry.id != null ? `#${entry.id}` : "";
+    if (isNew) {
+      els.playStatus.className = "play-status new";
+      els.playStatusIcon.innerHTML = PLAY_ICON_NEW;
+      els.playStatusText.textContent = id ? `NEW ${id}` : "NEW";
+      els.playStatus.title = id ? `New thought ${id}` : "New thought";
+    } else {
+      const when = formatMessageWhen(entry.ts);
+      els.playStatus.className = "play-status past";
+      els.playStatusIcon.innerHTML = PLAY_ICON_PAST;
+      if (id && when) els.playStatusText.textContent = `${id} · ${when}`;
+      else if (id) els.playStatusText.textContent = id;
+      else if (when) els.playStatusText.textContent = when;
+      else els.playStatusText.textContent = "PAST";
+      const fullWhen = formatFullWhen(entry.ts);
+      els.playStatus.title = `Archived thought${id ? ` ${id}` : ""}${fullWhen ? ` · ${fullWhen}` : ""}`;
+    }
+  }
 
   function mstDate() {
     return new Date(Date.now() - 7 * 60 * 60 * 1000);
@@ -320,11 +409,12 @@
     typing = false;
   }
 
-  function playEntry(entry) {
+  function playEntry(entry, options = {}) {
     if (!entry) return;
     stopPlayback();
     const token = typeToken;
     currentEntryId = entry.id != null ? entry.id : null;
+    updatePlayStatus(entry, Boolean(options && options.isNew));
     const heldMood = motePayload && motePayload.mood_hold_active ? motePayload.active_mood : "";
     const fallbackMood = motePayload && motePayload.state ? motePayload.state.mood : "";
     applyMood(heldMood || entry.mood || fallbackMood || "unsettled");
@@ -383,9 +473,14 @@
     }
     if (token !== typeToken) return;
     if (!entry) {
-      const pool = history.filter((item) => item && item.id !== currentEntryId);
+      const pool = history.filter(
+        (item) => item && item.id !== currentEntryId && isReplayable(item)
+      );
       if (pool.length) entry = pool[Math.floor(Math.random() * pool.length)];
-      else if (history.length) entry = history[0];
+      else {
+        const fallback = history.filter(isReplayable);
+        if (fallback.length) entry = fallback[0];
+      }
     }
     if (entry) playEntry(entry);
     else showPlaceholder("…");
@@ -394,6 +489,7 @@
   function showPlaceholder(text) {
     if (els.thought.classList.contains("placeholder") && els.thought.textContent === text) return;
     stopPlayback();
+    hidePlayStatus();
     els.thought.classList.add("placeholder");
     els.thought.textContent = text;
     els.wonderLine.classList.add("hidden");
@@ -422,6 +518,8 @@
       els.sleepLayer.classList.toggle("hidden", !sleeping);
       if (sleeping) {
         stopPlayback();
+        hidePlayStatus();
+        initialized = false;
         els.thought.textContent = "";
         els.thought.classList.remove("placeholder");
         els.wonderLine.classList.add("hidden");
@@ -432,13 +530,21 @@
     if (sleeping) return;
 
     const latest = history[0];
-    if (latest && Number(latest.ts) > latestTs) {
+    if (!initialized) {
+      initialized = true;
+      latestTs = latest ? Number(latest.ts) || 0 : 0;
+      if (latest) {
+        playEntry(latest, { isNew: false });
+      } else {
+        showPlaceholder(state.generating ? "…" : payload.ready ? "…" : "waking…");
+      }
+    } else if (latest && Number(latest.ts) > latestTs) {
       latestTs = Number(latest.ts);
-      playEntry(latest);
+      playEntry(latest, { isNew: true });
     } else if (!latest) {
       showPlaceholder(state.generating ? "…" : payload.ready ? "…" : "waking…");
     } else if (!typeTimer && !holdTimer && !typing) {
-      playEntry(latest);
+      playEntry(latest, { isNew: false });
     }
   }
 

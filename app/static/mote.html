@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=7">
+  <link rel="stylesheet" href="/mote.css?v=8">
   <link rel="stylesheet" href="/typing.css?v=1">
 </head>
 <body>
@@ -59,13 +59,22 @@
     </div>
 
     <div class="top-left-stack">
-      <div id="clock" class="mote-clock"></div>
-      <div id="visitor-alert" class="visitor-alert hidden" title="Guest on MOTEGuestWiFi">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6 17h12l-1.5-2.5V10a4.5 4.5 0 0 0-9 0v4.5L6 17z"/>
-          <path d="M10 20a2 2 0 0 0 4 0"/>
-        </svg>
-        <span id="visitor-count">0</span>
+      <div class="header-row">
+        <div id="clock" class="mote-clock"></div>
+        <div id="play-status" class="play-status hidden" aria-live="polite">
+          <span id="play-status-icon" class="play-status-icon" aria-hidden="true"></span>
+          <span id="play-status-text" class="play-status-text"></span>
+        </div>
+      </div>
+      <div class="header-meta">
+        <div id="hw-stats" class="hw-stats hidden" title="Raspberry Pi hardware stats"></div>
+        <div id="visitor-alert" class="visitor-alert hidden" title="Guest on MOTEGuestWiFi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 17h12l-1.5-2.5V10a4.5 4.5 0 0 0-9 0v4.5L6 17z"/>
+            <path d="M10 20a2 2 0 0 0 4 0"/>
+          </svg>
+          <span id="visitor-count">0</span>
+        </div>
       </div>
     </div>
 
@@ -283,6 +292,6 @@
   </div>
 
   <script src="/typing.js?v=1"></script>
-  <script src="/mote.js?v=8"></script>
+  <script src="/mote.js?v=10"></script>
 </body>
 </html>

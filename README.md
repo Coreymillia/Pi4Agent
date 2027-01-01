@@ -104,8 +104,9 @@ models from the UI restarts `llama-server` with the new GGUF.
   `/guest`; admin/settings APIs are blocked (403) for them. Guest app endpoints
   live under `/api/guest/*` and `/api/typing/scores`.
 - Guest page mirrors Mote (thoughts, random replay, weather) with header
-  **Typing Game** + **Talk**, a visitor counter, and a **Guestbook** section at
-  the bottom. No settings/sleep/exit controls are exposed.
+  **Typing Game** + **Talk**, a visitor counter, a **NEW / past** playback
+  indicator, and a **Guestbook** section at the bottom. No settings/sleep/exit
+  controls are exposed.
 - Guest chat history is stored per browser session in `data/guest.db`; the
   **Delete chat history on close** checkbox next to the chat input deletes that
   session's chat turns when the chat panel or tab closes.
@@ -135,7 +136,10 @@ model instead of Groq:
   (configurable in settings); oldest segments are auto-deleted above the limit.
 - **Random playback:** between new thoughts, Mote plays a random archived
   thought from the past (avoiding the current one) instead of cycling only the
-  last 12.
+  last 12. Archived weather-feed thoughts (`source: nws` / `weather`) are
+  skipped so stale weather messages are not replayed (new live thoughts still
+  show normally; `include_weather=1` on the random API overrides this for
+  debugging).
 - **Read chat:** settings → **Read chat** opens a scrollable reader over the
   whole archive, newest first, with a **Load older** button.
 - **Weather (NWS):** set latitude/longitude in settings; a visual weather icon
@@ -150,9 +154,13 @@ model instead of Groq:
   the prompt receives only a sparse four-word trace from the old thought (for
   example `light, shadows, cold, window`) and is told to let it subtly color a
   new thought rather than repeat or list it. Source is shown as `memory`.
-- **Cosmetics:** Mote has a sinewave mouth; top-left **MST clock**; and a
-  **visitor bell** indicator on the local Mote when someone is connected to
-  `MOTEGuestWiFi` or active on the guest page.
+- **Cosmetics / header:** Mote has a sinewave mouth; top-left **MST clock**;
+  a compact hardware line (`temp · RAM used/total · load`) from the Pi
+  (hover/title shows detailed temp, RAM %, load 1/5/15, disk free, uptime); a
+  **visitor bell** when someone is connected to `MOTEGuestWiFi` or active on
+  the guest page; and a playback badge showing **★ NEW #id** when a brand-new
+  thought is playing vs a history-icon **#id · time** badge for archived
+  replays (with full timestamp in the tooltip; older dates show the date).
 - **Scenes** (settings → Display → **Scene**, also mirrored on `/guest`):
   - **Original (dark)** — the default starfield screen.
   - **Window Scene** — Mote sitting on a table, cream thought bubble in the top

@@ -11,6 +11,10 @@
     settingsBtn: $("settings-btn"),
     fullscreenBtn: $("fullscreen-btn"),
     clock: $("clock"),
+    playStatus: $("play-status"),
+    playStatusIcon: $("play-status-icon"),
+    playStatusText: $("play-status-text"),
+    hwStats: $("hw-stats"),
     visitorAlert: $("visitor-alert"),
     visitorCount: $("visitor-count"),
     toast: $("toast"),
@@ -125,6 +129,20 @@
   let currentScene = "classic";
   let lastWindowWeatherSig = "";
   let wasMoodHeld = false;
+  let initialized = false;
+
+  const MONTHS = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  ];
+  const PLAY_ICON_NEW =
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+    '<path d="M12 1.8l2.4 6.2 6.2 2.4-6.2 2.4L12 19l-2.4-6.2L3.4 10.4l6.2-2.4L12 1.8z"/>' +
+    '<circle cx="19.2" cy="4.8" r="1.6"/></svg>';
+  const PLAY_ICON_PAST =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.6V12l3 2"/></svg>';
 
   const MOOD_LABELS = {
     casual: "Casual / Neutral",
@@ -183,11 +201,12 @@
     typing = false;
   }
 
-  function playEntry(entry) {
+  function playEntry(entry, options = {}) {
     if (!entry) return;
     stopPlayback();
     const token = typeToken;
     currentEntryId = entry.id != null ? entry.id : null;
+    updatePlayStatus(entry, Boolean(options && options.isNew));
     const heldMood = motePayload && motePayload.mood_hold_active ? motePayload.active_mood : "";
     const fallbackMood = motePayload && motePayload.state ? motePayload.state.mood : "";
     applyMood(heldMood || entry.mood || fallbackMood || "unsettled");
@@ -252,11 +271,14 @@
     }
     if (token !== typeToken) return;
     if (!entry) {
-      const pool = history.filter((item) => item && item.id !== currentEntryId);
+      const pool = history.filter(
+        (item) => item && item.id !== currentEntryId && isReplayable(item)
+      );
       if (pool.length) {
         entry = pool[Math.floor(Math.random() * pool.length)];
-      } else if (history.length) {
-        entry = history[0];
+      } else {
+        const fallback = history.filter(isReplayable);
+        if (fallback.length) entry = fallback[0];
       }
     }
     if (entry) {
@@ -271,6 +293,7 @@
       return;
     }
     stopPlayback();
+    hidePlayStatus();
     els.thought.classList.add("placeholder");
     els.thought.textContent = text;
     els.wonderLine.classList.add("hidden");
@@ -286,6 +309,7 @@
     history = Array.isArray(state.history) ? state.history : [];
     const sleeping = Boolean(payload.sleeping);
     updateWeather(payload);
+    updateHardwareStats(payload);
     applyScene(config.scene || "classic");
     updateSceneEnvironment(payload.weather);
     updateGuestAlert(payload.guest);
@@ -303,6 +327,8 @@
       els.sleepLayerToggle(sleeping);
       if (sleeping) {
         stopPlayback();
+        hidePlayStatus();
+        initialized = false;
         els.thought.textContent = "";
         els.thought.classList.remove("placeholder");
         els.wonderLine.classList.add("hidden");
@@ -314,13 +340,21 @@
     if (sleeping) return;
 
     const latest = history[0];
-    if (latest && Number(latest.ts) > latestTs) {
+    if (!initialized) {
+      initialized = true;
+      latestTs = latest ? Number(latest.ts) || 0 : 0;
+      if (latest) {
+        playEntry(latest, { isNew: false });
+      } else {
+        showPlaceholder(state.generating ? "…" : payload.ready ? "…" : "waking…");
+      }
+    } else if (latest && Number(latest.ts) > latestTs) {
       latestTs = Number(latest.ts);
-      playEntry(latest);
+      playEntry(latest, { isNew: true });
     } else if (!latest) {
       showPlaceholder(state.generating ? "…" : payload.ready ? "…" : "waking…");
     } else if (!typeTimer && !holdTimer && !typing) {
-      playEntry(latest);
+      playEntry(latest, { isNew: false });
     }
   }
 
@@ -415,6 +449,132 @@
     lastWeather = weather || null;
     applyTimeClasses();
     if (currentScene === "window") renderWindowWeather();
+  }
+
+  function isReplayable(item) {
+    if (!item) return false;
+    const source = String(item.source || "").toLowerCase();
+    return source !== "nws" && source !== "weather";
+  }
+
+  function mstDateForTs(tsSeconds) {
+    const ms = Number(tsSeconds) * 1000;
+    if (!Number.isFinite(ms) || ms <= 0) return null;
+    return new Date(ms - 7 * 60 * 60 * 1000);
+  }
+
+  function formatMstTime(date) {
+    let h = date.getUTCHours();
+    const m = date.getUTCMinutes();
+    const suffix = h >= 12 ? "PM" : "AM";
+    h = h % 12;
+    if (h === 0) h = 12;
+    return `${h}:${String(m).padStart(2, "0")} ${suffix}`;
+  }
+
+  function formatMessageWhen(ts) {
+    const past = mstDateForTs(ts);
+    if (!past) return "";
+    const now = mstDate();
+    const time = formatMstTime(past);
+    const sameDay =
+      past.getUTCFullYear() === now.getUTCFullYear() &&
+      past.getUTCMonth() === now.getUTCMonth() &&
+      past.getUTCDate() === now.getUTCDate();
+    if (sameDay) return time;
+    if (past.getUTCFullYear() === now.getUTCFullYear()) {
+      return `${MONTHS[past.getUTCMonth()]} ${past.getUTCDate()}`;
+    }
+    return `${MONTHS[past.getUTCMonth()]} '${String(past.getUTCFullYear()).slice(-2)}`;
+  }
+
+  function formatFullWhen(ts) {
+    const past = mstDateForTs(ts);
+    if (!past) return "";
+    return `${MONTHS[past.getUTCMonth()]} ${past.getUTCDate()}, ${past.getUTCFullYear()} ${formatMstTime(past)} MST`;
+  }
+
+  function hidePlayStatus() {
+    if (!els.playStatus) return;
+    els.playStatus.classList.add("hidden");
+  }
+
+  function updatePlayStatus(entry, isNew) {
+    if (!els.playStatus || !entry) {
+      hidePlayStatus();
+      return;
+    }
+    const id = entry.id != null ? `#${entry.id}` : "";
+    if (isNew) {
+      els.playStatus.className = "play-status new";
+      els.playStatusIcon.innerHTML = PLAY_ICON_NEW;
+      els.playStatusText.textContent = id ? `NEW ${id}` : "NEW";
+      els.playStatus.title = id ? `New thought ${id}` : "New thought";
+    } else {
+      const when = formatMessageWhen(entry.ts);
+      els.playStatus.className = "play-status past";
+      els.playStatusIcon.innerHTML = PLAY_ICON_PAST;
+      if (id && when) els.playStatusText.textContent = `${id} · ${when}`;
+      else if (id) els.playStatusText.textContent = id;
+      else if (when) els.playStatusText.textContent = when;
+      else els.playStatusText.textContent = "PAST";
+      const fullWhen = formatFullWhen(entry.ts);
+      els.playStatus.title = `Archived thought${id ? ` ${id}` : ""}${fullWhen ? ` · ${fullWhen}` : ""}`;
+    }
+  }
+
+  function formatUptime(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    return `${minutes}m`;
+  }
+
+  function updateHardwareStats(payload) {
+    if (!els.hwStats) return;
+    const hw = payload && payload.hardware;
+    if (!hw) {
+      els.hwStats.classList.add("hidden");
+      return;
+    }
+    const parts = [];
+    if (hw.temp_c != null) parts.push(`${Math.round(Number(hw.temp_c))}°C`);
+    if (hw.mem_used_mb != null && hw.mem_total_mb != null) {
+      const used = Number(hw.mem_used_mb) / 1024;
+      const total = Number(hw.mem_total_mb) / 1024;
+      parts.push(`RAM ${used.toFixed(1)}/${total.toFixed(1)}G`);
+    }
+    if (hw.load1 != null) parts.push(`load ${Number(hw.load1).toFixed(2)}`);
+    if (!parts.length) {
+      els.hwStats.classList.add("hidden");
+      return;
+    }
+    els.hwStats.textContent = parts.join(" · ");
+    const details = [];
+    if (hw.temp_c != null) details.push(`Temp ${Number(hw.temp_c).toFixed(1)}°C`);
+    if (hw.mem_used_mb != null && hw.mem_total_mb != null) {
+      const used = Number(hw.mem_used_mb) / 1024;
+      const total = Number(hw.mem_total_mb) / 1024;
+      details.push(
+        `RAM ${used.toFixed(2)} / ${total.toFixed(2)} GB used (${Math.round(Number(hw.mem_percent) || 0)}%)`
+      );
+    }
+    if (hw.load1 != null) {
+      details.push(
+        `Load ${Number(hw.load1).toFixed(2)} / ${Number(hw.load5 || 0).toFixed(2)} / ${Number(hw.load15 || 0).toFixed(2)} (${Number(hw.cpu_count) || 4} cores)`
+      );
+    }
+    if (hw.disk_free_gb != null && hw.disk_total_gb != null) {
+      details.push(
+        `Disk ${Number(hw.disk_free_gb).toFixed(1)} GB free of ${Number(hw.disk_total_gb).toFixed(1)} GB (${Math.round(100 - (Number(hw.disk_percent) || 0))}% free)`
+      );
+    }
+    if (hw.uptime_seconds != null) details.push(`Up ${formatUptime(hw.uptime_seconds)}`);
+    els.hwStats.title = details.join(" · ") || "Raspberry Pi hardware stats";
+    els.hwStats.classList.remove("hidden");
   }
 
   function updateGuestAlert(guest) {

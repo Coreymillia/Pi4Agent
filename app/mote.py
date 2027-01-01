@@ -934,9 +934,15 @@ class MoteEngine:
         exclude_id: int | None = None,
         min_len: int = 0,
         max_len: int = 0,
+        max_id: int | None = None,
+        exclude_sources: set[str] | tuple[str, ...] | None = None,
     ) -> dict | None:
         return self.messages.random_thought(
-            exclude_id=exclude_id, min_len=min_len, max_len=max_len
+            exclude_id=exclude_id,
+            min_len=min_len,
+            max_len=max_len,
+            max_id=max_id,
+            exclude_sources=exclude_sources,
         )
 
     def append_chat_message(self, role: str, content: str) -> int:

@@ -34,9 +34,11 @@ from urllib.parse import parse_qs, urlsplit
 
 try:
     from guest_store import GuestStore
+    from hw_stats import get_system_stats
     from mote import MoteEngine
 except ImportError:  # when imported as app.server from the repo root
     from .guest_store import GuestStore
+    from .hw_stats import get_system_stats
     from .mote import MoteEngine
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -584,6 +586,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 return
             payload = mote.get_payload()
             payload["guest"] = self._guest_activity_payload()
+            payload["hardware"] = get_system_stats()
             self._send_json(200, payload)
             return
         if path == "/api/mote/messages":
@@ -634,8 +637,16 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                         min_len = value
                     else:
                         max_len = value
+            include_weather = qs.get("include_weather", [""])[0].lower() in (
+                "1",
+                "true",
+                "yes",
+            )
             record = mote.random_thought(
-                exclude_id=exclude_id, min_len=min_len, max_len=max_len
+                exclude_id=exclude_id,
+                min_len=min_len,
+                max_len=max_len,
+                exclude_sources=None if include_weather else ("nws", "weather"),
             )
             if record is None:
                 self._send_json(404, {"error": "no archived thoughts"})
@@ -676,8 +687,16 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                     max_len = max(0, int(qs["max_len"][0]))
             except ValueError:
                 pass
+            include_weather = qs.get("include_weather", [""])[0].lower() in (
+                "1",
+                "true",
+                "yes",
+            )
             record = mote.random_thought(
-                exclude_id=exclude_id, min_len=min_len, max_len=max_len
+                exclude_id=exclude_id,
+                min_len=min_len,
+                max_len=max_len,
+                exclude_sources=None if include_weather else ("nws", "weather"),
             )
             if record is None:
                 self._send_json(404, {"error": "no archived thoughts"})
@@ -686,7 +705,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 200,
                 {
                     key: record.get(key)
-                    for key in ("id", "ts", "mood", "thought", "wonder")
+                    for key in ("id", "ts", "mood", "source", "thought", "wonder")
                 },
             )
             return
@@ -798,7 +817,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             history.append(
                 {
                     key: item.get(key)
-                    for key in ("id", "ts", "mood", "thought", "wonder")
+                    for key in ("id", "ts", "mood", "source", "thought", "wonder")
                     if key in item
                 }
             )
