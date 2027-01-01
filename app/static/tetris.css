@@ -17,6 +17,30 @@
   letter-spacing: 0.8px;
 }
 
+.tetris-modes {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.tetris-mode-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.4;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.tetris-mode-btn:hover { color: #e8f2ff; }
+.tetris-mode-btn.active {
+  background: rgba(110, 190, 255, 0.22);
+  color: #d3e9ff;
+  font-weight: 700;
+}
+
 .tetris-status {
   padding: 2px 7px;
   border-radius: 999px;
@@ -119,6 +143,7 @@
   .tetris-panel { height: calc(100dvh - 8px); max-height: calc(100dvh - 8px); }
   .tetris-panel .panel-head { padding: 5px 8px; gap: 5px; }
   .tetris-play-btn { min-height: 24px; padding: 3px 7px; font-size: 9.5px; }
+  .tetris-mode-btn { padding: 2px 5px; font-size: 9px; }
   .tetris-stage { padding: 2px 4px; }
   .tetris-hint { display: none; }
   .tetris-touch { gap: 4px; padding: 4px 6px 6px; }

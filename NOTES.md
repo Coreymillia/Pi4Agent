@@ -424,3 +424,24 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   hard drop (`space`) work, stacking tops out into GAME OVER overlay, clicking
   Play Again restarts. README updated with Tetris screenshot, updated Games menu
   screenshot, controls, config/API notes.
+
+### Tetris remap + Attack mode
+
+- Controller remap: D-pad Up (button 12) and left-stick Up (axis 1 < -0.65,
+  rising edge) now hard drop, matching keyboard ArrowUp; Space still hard drops;
+  B/RB remain as aliases. Keyboard ArrowUp mapped to `hard_drop`.
+- Added **Normal / Attack** mode buttons in the Tetris header; choosing either
+  restarts a fresh round in that mode. Attack mode:
+  - Every line clear queues garbage = cleared rows (+1 for T-spin) for the
+    opponent; both human and CPU can send attacks.
+  - Garbage rows (type 7, gray) have one random gap and insert at the bottom,
+    pushing the board up. Active piece is pushed up if it would overlap; top
+    row overflow or unfittable piece tops out. CPU recomputes placement after
+    incoming garbage.
+  - Header fits 480×320 with Normal/Attack/status/gamepad/Restart buttons.
+- Node tests passed for `attackRowsFor`, normal mode not queueing, attack mode
+  queueing, garbage row insertion/gap/shift, top-out, and active-piece push-up.
+- Pi test: Attack button highlights and restarts; Tetris left open on the 3.5"
+  screen in Attack mode for controller testing. Controller label uses compact
+  `PAD HORI` (no emoji); when controller is asleep/off shows `Keyboard`.
+- Bumped `tetris.css?v=2`, `tetris.js?v=2`; updated README and Tetris screenshot.

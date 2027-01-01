@@ -152,19 +152,25 @@ models from the UI restarts `llama-server` with the new GGUF.
   100), refill threshold (default 80), and game storage limit (default 1 GB).
   Settings meta shows ready/used counts, storage, and generator status.
 
-### Tetris vs CPU
+### Tetris vs CPU — Normal / Attack
 
 - Browser/canvas port of `SystemScreensavers/savers/tetris_vs_cpu.py`: human
   board on the left vs CPU on the right, 7-bag randomizer, NEXT/HOLD preview,
   ghost piece, wall kicks, T-spins, levels, line/level panels, win/loss overlay.
+- **Normal / Attack modes:** header buttons restart into either mode. Normal is
+  a straight line race; **Attack** sends gray garbage rows to the opponent on
+  every line clear (1 row per line, +1 for a T-spin; both human and CPU attack).
+  Each garbage row has one gap and pushes the opponent’s board/active piece up;
+  top-out loses.
 - Starts directly as a player-vs-CPU game when opened; **Restart** / **Play
-  again** resets the round. Closing the overlay stops the loop.
-- **Keyboard:** ←/→ move, ↓ soft drop, X rotate CW, Z rotate CCW, Space hard
-  drop, C hold, Enter play again; Escape closes the overlay.
+  again** resets the round in the selected mode. Closing stops the loop.
+- **Keyboard:** ←/→ move, ↑ or Space hard drop, ↓ soft drop, X rotate CW, Z
+  rotate CCW, C hold, Enter play again; Escape closes the overlay.
 - **Controller (Gamepad API):** HORI pad via USB or Bluetooth: D-pad/left stick
-  move & soft drop, A (Cross) rotate CW, X (Square) rotate CCW, B (Circle) / RB
-  hard drop, Y (Triangle) / LB hold, Start play again. Header shows `PAD …`
-  when Chromium detects a controller (press PS to wake the HORI if it is off).
+  move & soft drop, **D-pad Up / left stick Up hard drop**, A (Cross) rotate CW,
+  X (Square) rotate CCW, Y (Triangle) / LB hold, Start play again (B / RB also
+  hard drop). Header shows `PAD …` when Chromium detects a controller (press PS
+  to wake the HORI if it is off).
 - **Guest page:** shows touch controls (move, soft/hard drop, rotate, hold).
 - Bluetooth note: controller is paired/trusted as `HORI Wireless Controller
   Light` (`D0:27:9D:A7:45:6D`). Plugging in USB switches it to USB/xpad mode

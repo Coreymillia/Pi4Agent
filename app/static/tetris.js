@@ -24,7 +24,14 @@
     [70, 125, 250],
     [90, 220, 100],
     [240, 75, 75],
+    [128, 138, 154],
   ];
+  const GARBAGE_TYPE = 7;
+
+  function attackRowsFor(cleared, tSpin) {
+    if (!cleared) return 0;
+    return cleared + (tSpin ? 1 : 0);
+  }
   const BG_TOP = [8, 12, 24];
   const BG_BOTTOM = [16, 10, 28];
   const PANEL_FILL = "#10162a";
@@ -40,6 +47,7 @@
   const KEY_ACTIONS = {
     ArrowLeft: "left",
     ArrowRight: "right",
+    ArrowUp: "hard_drop",
     ArrowDown: "soft_drop",
     " ": "hard_drop",
     Spacebar: "hard_drop",
@@ -63,10 +71,12 @@
   let gamepadHeld = new Set();
   let holdTimers = new Map();
   let gpPrevButtons = {};
+  let gpPrevStickUp = false;
   let lastGamepadName = null;
 
   const game = {
     mode: "playing",
+    variant: "normal",
     human: null,
     cpu: null,
     humanWon: false,
@@ -110,8 +120,10 @@
   // ---- player logic (ported from SystemScreensavers/savers/tetris_vs_cpu.py) ----
 
   class Player {
-    constructor(cpu, level = 1) {
+    constructor(cpu, level = 1, attackMode = false) {
       this.cpu = Boolean(cpu);
+      this.attacksEnabled = Boolean(attackMode);
+      this.pendingAttack = 0;
       this.board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
       this.current = null;
       this.nextType = -1;
@@ -337,11 +349,45 @@
         this.board = Array.from({ length: cleared }, () => Array(COLS).fill(null)).concat(remaining);
       }
       if (tSpin) this.tspinFlash = 1.4;
+      if (this.attacksEnabled && cleared > 0) {
+        this.pendingAttack += attackRowsFor(cleared, tSpin);
+      }
       this.lines += cleared;
       this.level = Math.min(15, this.startLevel + Math.floor(this.lines / 10));
       this.current = null;
       this.lastActionRotation = false;
       this.spawnNext();
+    }
+
+    applyGarbage(rows) {
+      const count = Math.max(0, Math.floor(Number(rows) || 0));
+      if (!count || this.gameOver) return;
+      const topRows = this.board.slice(0, count);
+      const topOut = topRows.some((row) => row.some((cell) => cell !== null));
+      const remaining = this.board.slice(count);
+      const garbage = [];
+      for (let i = 0; i < count; i += 1) {
+        const row = Array(COLS).fill(GARBAGE_TYPE);
+        row[Math.floor(Math.random() * COLS)] = null;
+        garbage.push(row);
+      }
+      this.board = remaining.concat(garbage);
+      if (topOut) {
+        this.gameOver = true;
+        this.current = null;
+        return;
+      }
+      const p = this.current;
+      if (p) {
+        while (p.y > 0 && !this.fits(p.type, p.rotation, p.x, p.y)) p.y -= 1;
+        if (!this.fits(p.type, p.rotation, p.x, p.y)) {
+          this.gameOver = true;
+          this.current = null;
+          return;
+        }
+        if (this.lockTimer > 0) this.lockTimer = 0;
+        if (this.cpu) this.chooseTarget();
+      }
     }
 
     hold() {
@@ -449,6 +495,10 @@
       <div class="panel tetris-panel">
         <div class="panel-head">
           <span class="tetris-title">TETRIS VS CPU</span>
+          <div class="tetris-modes" role="group" aria-label="Game mode">
+            <button id="tetris-mode-normal" class="tetris-mode-btn active" type="button">Normal</button>
+            <button id="tetris-mode-attack" class="tetris-mode-btn" type="button">Attack</button>
+          </div>
           <span id="tetris-status" class="tetris-status">PLAYING</span>
           <span id="tetris-gamepad" class="tetris-gamepad" title="No gamepad detected">Keyboard</span>
           <div class="tetris-head-actions">
@@ -460,7 +510,7 @@
           <canvas id="tetris-canvas" class="tetris-canvas" aria-label="Tetris game board"></canvas>
         </div>
         <div class="tetris-hint">
-          Keys: ←/→ move · ↓ soft · X/Z rotate · Space drop · C hold · Enter play again &nbsp;|&nbsp; Pad: D-pad/stick, A rotate, B drop, Y hold, Start play again
+          Keys: ←/→ move · ↑/Space hard drop · ↓ soft · X/Z rotate · C hold · Enter play again &nbsp;|&nbsp; Pad: D-pad/stick, A/X rotate, ↑ hard drop, Y hold, Start. Attack mode: line clears send garbage rows.
         </div>
         <div id="tetris-touch" class="tetris-touch" aria-label="Touch controls">
           <button type="button" data-action="left" aria-label="Move left">◀</button>
@@ -483,6 +533,8 @@
       panel: overlay.querySelector(".tetris-panel"),
       status: document.getElementById("tetris-status"),
       gamepad: document.getElementById("tetris-gamepad"),
+      modeNormal: document.getElementById("tetris-mode-normal"),
+      modeAttack: document.getElementById("tetris-mode-attack"),
       playBtn: document.getElementById("tetris-play"),
       closeBtn: document.getElementById("tetris-close"),
       canvas: document.getElementById("tetris-canvas"),
@@ -493,6 +545,8 @@
       result.closeBtn.dataset.bound = "1";
       result.closeBtn.addEventListener("click", close);
       result.playBtn.addEventListener("click", () => startGame());
+      result.modeNormal.addEventListener("click", () => setVariant("normal"));
+      result.modeAttack.addEventListener("click", () => setVariant("attack"));
       overlay.addEventListener("click", (event) => {
         if (event.target === overlay) close();
       });
@@ -547,14 +601,25 @@
       els.status.textContent = "PLAYING";
       els.playBtn.textContent = "Restart";
     }
+    if (els.modeNormal && els.modeAttack) {
+      els.modeNormal.classList.toggle("active", game.variant === "normal");
+      els.modeAttack.classList.toggle("active", game.variant === "attack");
+    }
     if (els.panel) els.panel.classList.toggle("touch", Boolean(cfg.showTouch));
+  }
+
+  function setVariant(variant) {
+    game.variant = variant === "attack" ? "attack" : "normal";
+    updateHeader();
+    startGame();
   }
 
   function startGame() {
     game.mode = "playing";
     game.humanWon = false;
-    game.human = new Player(false);
-    game.cpu = new Player(true);
+    const attack = game.variant === "attack";
+    game.human = new Player(false, 1, attack);
+    game.cpu = new Player(true, 1, attack);
     clearHeld();
     updateHeader();
   }
@@ -569,6 +634,21 @@
     }
   }
 
+  function flushAttacks() {
+    if (game.mode !== "playing" || game.variant !== "attack") return;
+    if (game.human && game.human.pendingAttack > 0) {
+      const rows = game.human.pendingAttack;
+      game.human.pendingAttack = 0;
+      if (game.cpu && !game.cpu.gameOver) game.cpu.applyGarbage(rows);
+    }
+    if (game.cpu && game.cpu.pendingAttack > 0) {
+      const rows = game.cpu.pendingAttack;
+      game.cpu.pendingAttack = 0;
+      if (game.human && !game.human.gameOver) game.human.applyGarbage(rows);
+    }
+    checkGameOver();
+  }
+
   function performAction(action) {
     if (game.mode !== "playing" || !game.human || game.human.gameOver) return;
     const human = game.human;
@@ -579,6 +659,7 @@
     else if (action === "rotate_cw") human.rotate(1);
     else if (action === "rotate_ccw") human.rotate(-1);
     else if (action === "hold") human.hold();
+    flushAttacks();
     checkGameOver();
   }
 
@@ -636,6 +717,7 @@
     }
     if (!gp) {
       gpPrevButtons = {};
+      gpPrevStickUp = false;
       return result;
     }
     result.name = gp.id || "Gamepad";
@@ -647,6 +729,9 @@
     if (pressed(14) || axis(0) < -0.45) result.held.add("left");
     if (pressed(15) || axis(0) > 0.45) result.held.add("right");
     if (pressed(13) || axis(1) > 0.45) result.held.add("soft_drop");
+    const stickUp = axis(1) < -0.65;
+    const stickUpEdge = stickUp && !gpPrevStickUp;
+    gpPrevStickUp = stickUp;
 
     const now = {};
     const count = gp.buttons ? gp.buttons.length : 0;
@@ -658,7 +743,7 @@
       else result.edges.push("rotate_cw");
     }
     if (edge(2)) result.edges.push("rotate_ccw");
-    if (edge(1) || edge(5)) result.edges.push("hard_drop");
+    if (edge(12) || stickUpEdge || edge(1) || edge(5)) result.edges.push("hard_drop");
     if (edge(3) || edge(4)) result.edges.push("hold");
     if (edge(9) && game.mode !== "playing") result.start = true;
 
@@ -678,8 +763,11 @@
       const idx = clean.toLowerCase().lastIndexOf("hori");
       const tail = clean.slice(idx);
       if (tail.length > 4) clean = tail;
+      clean = clean.replace(/^HORI\s+/i, "").replace(/\s*controller$/i, "").trim();
+      if (!clean || /^\s*$/i.test(clean)) clean = "HORI";
+      return "HORI" + (clean !== "HORI" ? " " + clean : "");
     }
-    return clean.slice(0, 24);
+    return clean.slice(0, 18);
   }
 
   function updateGamepadLabel(name) {
@@ -1128,6 +1216,7 @@
       if (game.mode === "playing") {
         game.human.update(dt);
         game.cpu.update(dt);
+        flushAttacks();
         checkGameOver();
       }
     }
@@ -1177,5 +1266,5 @@
     buildDOM();
   }
 
-  window.TetrisGame = { init, open, close, isOpen };
+  window.TetrisGame = { init, open, close, isOpen, _internals: { Player, attackRowsFor } };
 })();
