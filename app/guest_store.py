@@ -88,6 +88,15 @@ class GuestStore:
             self._conn.commit()
             return self._stats_locked()
 
+    def touch_visitor(self, session_id: str) -> bool:
+        now = int(time.time())
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE visitors SET last_seen=? WHERE session_id=?", (now, session_id)
+            )
+            self._conn.commit()
+            return bool(cur.rowcount)
+
     def stats(self) -> dict:
         with self._lock:
             return self._stats_locked()
@@ -102,10 +111,14 @@ class GuestStore:
         today_visitors = self._conn.execute(
             "SELECT COUNT(*) FROM visitors WHERE last_seen >= ?", (day_start,)
         ).fetchone()[0]
+        active_visitors = self._conn.execute(
+            "SELECT COUNT(*) FROM visitors WHERE last_seen >= ?", (now - 90,)
+        ).fetchone()[0]
         return {
             "visitors": int(visitors),
             "total_visits": int(total_visits),
             "today_visitors": int(today_visitors),
+            "active_visitors": int(active_visitors),
         }
 
     # ---- guestbook ------------------------------------------------------

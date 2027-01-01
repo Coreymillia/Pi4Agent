@@ -63,6 +63,31 @@ def _load_guest_cidrs() -> tuple:
 
 GUEST_CIDRS = _load_guest_cidrs()
 GUEST_GATEWAY = os.environ.get("PI4AGENT_GUEST_GATEWAY", "10.42.0.1")
+_AP_COUNT_LOCK = threading.Lock()
+_ap_count_cache = {"ts": 0.0, "count": 0}
+
+
+def _ap_client_count() -> int:
+    now = time.monotonic()
+    with _AP_COUNT_LOCK:
+        if now - _ap_count_cache["ts"] < 3.0:
+            return int(_ap_count_cache["count"])
+    count = 0
+    try:
+        output = subprocess.check_output(
+            ["/usr/sbin/iw", "dev", "wlan1", "station", "dump"],
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        ).decode("utf-8", errors="replace")
+        count = sum(
+            1 for line in output.splitlines() if line.strip().startswith("Station ")
+        )
+    except Exception:
+        count = 0
+    with _AP_COUNT_LOCK:
+        _ap_count_cache["ts"] = time.monotonic()
+        _ap_count_cache["count"] = count
+    return count
 
 
 def log(message: str) -> None:
@@ -557,7 +582,9 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             if mote is None:
                 self._send_json(503, {"error": "Mote is not available"})
                 return
-            self._send_json(200, mote.get_payload())
+            payload = mote.get_payload()
+            payload["guest"] = self._guest_activity_payload()
+            self._send_json(200, payload)
             return
         if path == "/api/mote/messages":
             mote = self.manager.mote
@@ -616,6 +643,12 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._send_json(200, record)
             return
         if path == "/api/guest/state":
+            guest = self.manager.guest
+            if guest is not None:
+                qs = parse_qs(urlsplit(self.path).query)
+                session_id = self._clean_session_id((qs.get("session_id") or [""])[0])
+                if session_id:
+                    guest.touch_visitor(session_id)
             payload = self._guest_state_payload()
             if payload is None:
                 self._send_json(503, {"error": "Mote is not available"})
@@ -740,6 +773,17 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
 
     # ---- POST ----------------------------------------------------------
 
+    def _guest_activity_payload(self) -> dict:
+        guest = self.manager.guest
+        stats = guest.stats() if guest is not None else {}
+        return {
+            "visitors": int(stats.get("visitors", 0)),
+            "total_visits": int(stats.get("total_visits", 0)),
+            "today_visitors": int(stats.get("today_visitors", 0)),
+            "active_visitors": int(stats.get("active_visitors", 0)),
+            "ap_clients": _ap_client_count(),
+        }
+
     def _guest_state_payload(self) -> dict | None:
         mote = self.manager.mote
         if mote is None:
@@ -763,6 +807,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             "sleeping": bool(payload.get("sleeping")),
             "generating": bool(payload.get("generating")),
             "ready": bool(payload.get("ready")),
+            "scene": config.get("scene", "classic"),
             "weather": payload.get("weather")
             if config.get("weather_enabled", True)
             else None,

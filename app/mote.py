@@ -117,6 +117,7 @@ DEFAULT_CONFIG = {
     "screensaver_enabled": True,
     "screensaver_minutes": 10,
     "device_screen_enabled": True,
+    "scene": "classic",
     "message_storage_gb": 50.0,
     "weather_enabled": True,
     "weather_lat": "",
@@ -369,6 +370,11 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
                 updated[key] = raw
             else:
                 updated[key] = ""
+    if "scene" in patch:
+        scene = str(patch["scene"] or "classic").strip().lower()
+        if scene not in ("classic", "window", "meadow"):
+            raise ValueError("scene must be classic, window, or meadow")
+        updated["scene"] = scene
     if "screensaver_enabled" in patch:
         updated["screensaver_enabled"] = bool(patch["screensaver_enabled"])
     if "screensaver_minutes" in patch:

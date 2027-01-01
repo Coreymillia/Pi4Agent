@@ -141,6 +141,19 @@ Desktop icon fix:
 - Re-verified: both screens display new Exit button, settings panel shows sleep
   selects, close-window API closes only HDMI profile, main remains.
 
+### Captive portal follow-up
+
+- Wildcard DNS via `/etc/NetworkManager/dnsmasq-shared.d/pi4agent-captive.conf`:
+  `address=/#/10.42.0.1`; `guest-ap.sh captive` writes/restarts AP connection.
+- Server binds port 80 as `coreymillia` via systemd AmbientCapabilities
+  (`CAP_NET_BIND_SERVICE`) and 302-redirects every probe/request to
+  `http://10.42.0.1:8000/guest`.
+- Verified: DNS query for connectivitycheck.gstatic.com -> 10.42.0.1; port 80
+  probes (/generate_204, /) -> 302 Location http://10.42.0.1:8000/guest;
+  :8000/guest still 200.
+- Existing clients may need to leave/rejoin MOTEGuestWiFi to trigger portal
+  detection; clicking the SSID / captive portal sign-in opens the guest page.
+
 ### Day 3 follow-up — Guest WiFi AP, guest app, typing game
 
 - Dongle: Alfa AWUS036ACM (MediaTek MT7612U, `mt76x2u`) detected as `wlan1`;

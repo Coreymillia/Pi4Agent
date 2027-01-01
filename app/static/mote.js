@@ -10,6 +10,9 @@
     typingBtn: $("typing-btn"),
     settingsBtn: $("settings-btn"),
     fullscreenBtn: $("fullscreen-btn"),
+    clock: $("clock"),
+    visitorAlert: $("visitor-alert"),
+    visitorCount: $("visitor-count"),
     toast: $("toast"),
     chatOverlay: $("chat-overlay"),
     chatMessages: $("chat-messages"),
@@ -27,6 +30,7 @@
     cfgScreensaverEnabled: $("cfg-screensaver-enabled"),
     cfgScreensaverMinutes: $("cfg-screensaver-minutes"),
     cfgDeviceScreen: $("cfg-device-screen"),
+    cfgScene: $("cfg-scene"),
     cfgWeatherEnabled: $("cfg-weather-enabled"),
     cfgWeatherLat: $("cfg-weather-lat"),
     cfgWeatherLon: $("cfg-weather-lon"),
@@ -97,6 +101,9 @@
 
   let readerLoading = false;
   let readerOlderId = null;
+  let lastWeather = null;
+  let currentScene = "classic";
+  let lastWindowWeatherSig = "";
 
   // ---- mood colours ---------------------------------------------------
 
@@ -240,9 +247,13 @@
   function syncFromPayload(payload) {
     motePayload = payload;
     const state = payload.state || {};
+    const config = payload.config || {};
     history = Array.isArray(state.history) ? state.history : [];
     const sleeping = Boolean(payload.sleeping);
     updateWeather(payload);
+    applyScene(config.scene || "classic");
+    updateSceneEnvironment(payload.weather);
+    updateGuestAlert(payload.guest);
 
     if (sleepingState === null || sleeping !== sleepingState) {
       sleepingState = sleeping;
@@ -268,6 +279,118 @@
       showPlaceholder(state.generating ? "…" : payload.ready ? "…" : "waking…");
     } else if (!typeTimer && !holdTimer && !typing) {
       playEntry(latest);
+    }
+  }
+
+  // ---- clock / scenes / window weather / visitor bell -----------------
+
+  function mstDate() {
+    return new Date(Date.now() - 7 * 60 * 60 * 1000);
+  }
+
+  function currentTimeInfo() {
+    const now = mstDate();
+    const h = now.getUTCHours() + now.getUTCMinutes() / 60;
+    if (h >= 20 || h < 5.5) return { cls: "time-night", label: "Night" };
+    if (h < 7.5) return { cls: "time-dawn", label: "Dawn" };
+    if (h < 17.5) return { cls: "time-day", label: "Day" };
+    if (h < 20) return { cls: "time-dusk", label: "Dusk" };
+    return { cls: "time-night", label: "Night" };
+  }
+
+  function applyTimeClasses() {
+    const info = currentTimeInfo();
+    els.stage.classList.remove("time-night", "time-dawn", "time-day", "time-dusk");
+    els.stage.classList.add(info.cls);
+    return info;
+  }
+
+  function updateClock() {
+    if (!els.clock) return;
+    const now = mstDate();
+    let h = now.getUTCHours();
+    const m = now.getUTCMinutes();
+    const suffix = h >= 12 ? "PM" : "AM";
+    h = h % 12;
+    if (h === 0) h = 12;
+    els.clock.textContent = `${h}:${String(m).padStart(2, "0")} ${suffix} MST`;
+    applyTimeClasses();
+    renderWindowWeather();
+  }
+
+  function applyScene(scene) {
+    const valid = ["classic", "window", "meadow"];
+    const value = valid.includes(scene) ? scene : "classic";
+    if (value !== currentScene || !els.stage.classList.contains(`scene-${value}`)) {
+      currentScene = value;
+      els.stage.classList.remove("scene-classic", "scene-window", "scene-meadow");
+      els.stage.classList.add(`scene-${value}`);
+      lastWindowWeatherSig = "";
+    }
+    if (value === "window") renderWindowWeather();
+  }
+
+  function renderWindowWeather() {
+    const el = document.getElementById("window-weather");
+    if (!el) return;
+    const info = currentTimeInfo();
+    const weather = lastWeather;
+    const alerts = weather && Array.isArray(weather.alerts) ? weather.alerts.filter(Boolean) : [];
+    const sig = JSON.stringify([
+      info.label,
+      weather && weather.temperature,
+      weather && weather.temperature_unit,
+      weather && weather.short_forecast,
+      alerts[0] || "",
+    ]);
+    if (sig === lastWindowWeatherSig) return;
+    lastWindowWeatherSig = sig;
+    el.textContent = "";
+    if (weather && weather.temperature != null) {
+      const icon = document.createElement("span");
+      icon.className = "window-weather-icon";
+      icon.innerHTML = weatherIconSvg(weather.short_forecast || "");
+      const text = document.createElement("span");
+      text.textContent = `${weather.temperature}°${weather.temperature_unit || "F"} · ${weather.short_forecast || ""}`;
+      const time = document.createElement("span");
+      time.className = "window-weather-time";
+      time.textContent = `· ${info.label}`;
+      el.appendChild(icon);
+      el.appendChild(text);
+      el.appendChild(time);
+      if (alerts.length) {
+        const alert = document.createElement("div");
+        alert.className = "window-alert";
+        alert.textContent = `⚠ ${alerts[0]}`;
+        el.appendChild(alert);
+      }
+    } else {
+      el.textContent = info.label;
+    }
+  }
+
+  function updateSceneEnvironment(weather) {
+    lastWeather = weather || null;
+    applyTimeClasses();
+    if (currentScene === "window") renderWindowWeather();
+  }
+
+  function updateGuestAlert(guest) {
+    if (!els.visitorAlert) return;
+    if (!guest) {
+      els.visitorAlert.classList.add("hidden");
+      return;
+    }
+    const active = Math.max(
+      Number(guest.active_visitors) || 0,
+      Number(guest.ap_clients) || 0
+    );
+    if (active > 0) {
+      els.visitorCount.textContent = String(active);
+      els.visitorAlert.classList.remove("hidden");
+      els.visitorAlert.title = `${active} visitor${active === 1 ? "" : "s"} on MOTEGuestWiFi`;
+    } else {
+      els.visitorAlert.classList.add("hidden");
     }
   }
 
@@ -499,6 +622,16 @@
       }`,
     ];
     if (config.device_screen_enabled === false) lines.push('3.5" screen: ignored');
+    const guest = payload.guest;
+    if (guest) {
+      const active = Math.max(
+        Number(guest.active_visitors) || 0,
+        Number(guest.ap_clients) || 0
+      );
+      lines.push(
+        `Guests: ${active} active · ${Number(guest.visitors) || 0} total`
+      );
+    }
     const storage = payload.storage || {};
     if (storage.count != null) {
       const usedGb = (Number(storage.bytes) || 0) / 1024 ** 3;
@@ -532,6 +665,7 @@
     els.cfgScreensaverEnabled.checked = config.screensaver_enabled !== false;
     els.cfgScreensaverMinutes.value = String(Number(config.screensaver_minutes) || 10);
     els.cfgDeviceScreen.checked = config.device_screen_enabled !== false;
+    els.cfgScene.value = config.scene || "classic";
     els.cfgWeatherEnabled.checked = config.weather_enabled !== false;
     els.cfgWeatherLat.value = config.weather_lat || "";
     els.cfgWeatherLon.value = config.weather_lon || "";
@@ -568,6 +702,7 @@
         screensaver_enabled: els.cfgScreensaverEnabled.checked,
         screensaver_minutes: Number(els.cfgScreensaverMinutes.value) || 10,
         device_screen_enabled: els.cfgDeviceScreen.checked,
+        scene: els.cfgScene.value || "classic",
         weather_enabled: els.cfgWeatherEnabled.checked,
         weather_lat: els.cfgWeatherLat.value.trim(),
         weather_lon: els.cfgWeatherLon.value.trim(),
@@ -1023,6 +1158,9 @@
 
   function init() {
     applyMood("unsettled");
+    applyScene("classic");
+    updateClock();
+    setInterval(updateClock, 2000);
     populateTimeOptions(els.cfgSleepStart);
     populateTimeOptions(els.cfgSleepEnd);
     if (window.TypingGame) {

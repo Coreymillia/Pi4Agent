@@ -54,8 +54,14 @@ models from the UI restarts `llama-server` with the new GGUF.
 - Onboard **wlan0** stays connected to home WiFi for internet (NWS/Wiki/Quotes).
 - NetworkManager `ipv4.method shared` provides DHCP/NAT; gateway is
   **`10.42.0.1`** (`http://10.42.0.1:8000`).
-- AP management helper: `sudo pi4agent-ap status|up|down|recreate`
+- AP management helper: `sudo pi4agent-ap status|up|down|recreate|captive`
   (`scripts/guest-ap.sh`). The connection autoconnects on boot.
+- **Captive portal:** `/etc/NetworkManager/dnsmasq-shared.d/pi4agent-captive.conf`
+  sets `address=/#/10.42.0.1` (every DNS name resolves to the Pi), and the server
+  listens on port 80 (systemd `CAP_NET_BIND_SERVICE`) to redirect any probe /
+  browser request to `http://10.42.0.1:8000/guest`. Joining `/ clicking
+  MOTEGuestWiFi` should open the guest page automatically. `sudo pi4agent-ap
+  captive` rewrites the DNS config and restarts the AP connection.
 - Clients on `10.42.0.0/24` (configurable `PI4AGENT_GUEST_CIDRS`) are sent to
   `/guest`; admin/settings APIs are blocked (403) for them. Guest app endpoints
   live under `/api/guest/*` and `/api/typing/scores`.

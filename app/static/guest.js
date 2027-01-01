@@ -12,6 +12,7 @@
     weatherText: $("weather-text"),
     weatherAlerts: $("weather-alerts"),
     guestBadge: $("guest-badge"),
+    clock: $("clock"),
     typingBtn: $("typing-btn"),
     talkBtn: $("talk-btn"),
     chatOverlay: $("chat-overlay"),
@@ -67,6 +68,9 @@
   let toastTimer = null;
   let chatMessages = [];
   let chatBusy = false;
+  let lastWeather = null;
+  let currentScene = "classic";
+  let lastWindowWeatherSig = "";
 
   // ---- session --------------------------------------------------------
 
@@ -191,6 +195,99 @@
     }
   }
 
+  // ---- clock / scenes / window weather --------------------------------
+
+  function mstDate() {
+    return new Date(Date.now() - 7 * 60 * 60 * 1000);
+  }
+
+  function currentTimeInfo() {
+    const now = mstDate();
+    const h = now.getUTCHours() + now.getUTCMinutes() / 60;
+    if (h >= 20 || h < 5.5) return { cls: "time-night", label: "Night" };
+    if (h < 7.5) return { cls: "time-dawn", label: "Dawn" };
+    if (h < 17.5) return { cls: "time-day", label: "Day" };
+    if (h < 20) return { cls: "time-dusk", label: "Dusk" };
+    return { cls: "time-night", label: "Night" };
+  }
+
+  function applyTimeClasses() {
+    const info = currentTimeInfo();
+    els.stage.classList.remove("time-night", "time-dawn", "time-day", "time-dusk");
+    els.stage.classList.add(info.cls);
+    return info;
+  }
+
+  function updateClock() {
+    if (!els.clock) return;
+    const now = mstDate();
+    let h = now.getUTCHours();
+    const m = now.getUTCMinutes();
+    const suffix = h >= 12 ? "PM" : "AM";
+    h = h % 12;
+    if (h === 0) h = 12;
+    els.clock.textContent = `${h}:${String(m).padStart(2, "0")} ${suffix} MST`;
+    applyTimeClasses();
+    renderWindowWeather();
+  }
+
+  function applyScene(scene) {
+    const valid = ["classic", "window", "meadow"];
+    const value = valid.includes(scene) ? scene : "classic";
+    if (value !== currentScene || !els.stage.classList.contains(`scene-${value}`)) {
+      currentScene = value;
+      els.stage.classList.remove("scene-classic", "scene-window", "scene-meadow");
+      els.stage.classList.add(`scene-${value}`);
+      lastWindowWeatherSig = "";
+    }
+    if (value === "window") renderWindowWeather();
+  }
+
+  function renderWindowWeather() {
+    const el = document.getElementById("window-weather");
+    if (!el) return;
+    const info = currentTimeInfo();
+    const weather = lastWeather;
+    const alerts = weather && Array.isArray(weather.alerts) ? weather.alerts.filter(Boolean) : [];
+    const sig = JSON.stringify([
+      info.label,
+      weather && weather.temperature,
+      weather && weather.temperature_unit,
+      weather && weather.short_forecast,
+      alerts[0] || "",
+    ]);
+    if (sig === lastWindowWeatherSig) return;
+    lastWindowWeatherSig = sig;
+    el.textContent = "";
+    if (weather && weather.temperature != null) {
+      const icon = document.createElement("span");
+      icon.className = "window-weather-icon";
+      icon.innerHTML = weatherIconSvg(weather.short_forecast || "");
+      const text = document.createElement("span");
+      text.textContent = `${weather.temperature}°${weather.temperature_unit || "F"} · ${weather.short_forecast || ""}`;
+      const time = document.createElement("span");
+      time.className = "window-weather-time";
+      time.textContent = `· ${info.label}`;
+      el.appendChild(icon);
+      el.appendChild(text);
+      el.appendChild(time);
+      if (alerts.length) {
+        const alert = document.createElement("div");
+        alert.className = "window-alert";
+        alert.textContent = `⚠ ${alerts[0]}`;
+        el.appendChild(alert);
+      }
+    } else {
+      el.textContent = info.label;
+    }
+  }
+
+  function updateSceneEnvironment(weather) {
+    lastWeather = weather || null;
+    applyTimeClasses();
+    if (currentScene === "window") renderWindowWeather();
+  }
+
   // ---- typewriter / random replay -------------------------------------
 
   function clearTimers() {
@@ -295,6 +392,8 @@
     history = Array.isArray(state.history) ? state.history : [];
     const sleeping = Boolean(payload && payload.sleeping);
     updateWeather(payload);
+    applyScene((payload && payload.scene) || "classic");
+    updateSceneEnvironment(payload && payload.weather);
 
     if (sleepingState === null || sleeping !== sleepingState) {
       sleepingState = sleeping;
@@ -328,7 +427,10 @@
       pollTimer = null;
     }
     try {
-      const res = await fetch("/api/guest/state", { cache: "no-store" });
+      const res = await fetch(
+        `/api/guest/state?session_id=${encodeURIComponent(sessionId)}`,
+        { cache: "no-store" }
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const payload = await res.json();
       syncFromPayload(payload);
@@ -658,6 +760,9 @@
 
   function init() {
     applyMood("unsettled");
+    applyScene("classic");
+    updateClock();
+    setInterval(updateClock, 2000);
     if (window.TypingGame) {
       TypingGame.init({
         randomUrl: "/api/guest/messages/random",

@@ -10,12 +10,32 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=4">
+  <link rel="stylesheet" href="/mote.css?v=6">
   <link rel="stylesheet" href="/typing.css?v=1">
 </head>
 <body>
   <main id="stage" class="stage" aria-live="polite">
     <div class="bg-stars" aria-hidden="true"></div>
+
+    <div class="scene-decor decor-window" aria-hidden="true">
+      <div class="window-frame">
+        <div class="window-glass">
+          <div class="window-celestial"></div>
+          <div class="window-clouds"><span></span><span></span></div>
+          <div id="window-weather" class="window-weather"></div>
+        </div>
+        <div class="window-sill"></div>
+      </div>
+      <div class="room-table"></div>
+    </div>
+
+    <div class="scene-decor decor-meadow" aria-hidden="true">
+      <div class="meadow-sun"></div>
+      <div class="meadow-clouds"><span></span><span></span><span></span></div>
+      <div class="meadow-hills"></div>
+      <div class="meadow-grass"></div>
+      <div class="meadow-flowers"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    </div>
 
     <div class="scene" id="scene">
       <div class="mote-wrap" aria-hidden="true">
@@ -23,6 +43,9 @@
         <div class="mote" id="mote">
           <div class="eye left"></div>
           <div class="eye right"></div>
+          <svg class="mouth" viewBox="0 0 100 24" aria-hidden="true">
+            <path d="M4 12 Q11 2 18 12 T32 12 T46 12 T60 12 T74 12 T88 12" />
+          </svg>
         </div>
       </div>
       <div class="thought-area">
@@ -33,6 +56,17 @@
 
     <div id="sleep-layer" class="sleep-layer hidden" aria-hidden="true">
       <div class="sleep-dot"></div>
+    </div>
+
+    <div class="top-left-stack">
+      <div id="clock" class="mote-clock"></div>
+      <div id="visitor-alert" class="visitor-alert hidden" title="Guest on MOTEGuestWiFi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 17h12l-1.5-2.5V10a4.5 4.5 0 0 0-9 0v4.5L6 17z"/>
+          <path d="M10 20a2 2 0 0 0 4 0"/>
+        </svg>
+        <span id="visitor-count">0</span>
+      </div>
     </div>
 
     <div id="weather" class="weather hidden" aria-live="off">
@@ -114,6 +148,14 @@
 
         <div class="section-title">Display</div>
         <label class="row">
+          <span>Scene</span>
+          <select id="cfg-scene">
+            <option value="classic">Original (dark)</option>
+            <option value="window">Window Scene</option>
+            <option value="meadow">Meadow</option>
+          </select>
+        </label>
+        <label class="row">
           <span>Use 3.5" screen</span>
           <input id="cfg-device-screen" type="checkbox">
         </label>
@@ -191,6 +233,6 @@
   </div>
 
   <script src="/typing.js?v=1"></script>
-  <script src="/mote.js?v=5"></script>
+  <script src="/mote.js?v=6"></script>
 </body>
 </html>
