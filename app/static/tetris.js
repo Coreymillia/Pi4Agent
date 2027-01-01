@@ -435,7 +435,7 @@
     }
 
     softDrop() {
-      if (this.move(0, 1, true)) {
+      if (this.move(0, 1, false)) {
         this.fallAccum = 0;
         return true;
       }

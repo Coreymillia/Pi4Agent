@@ -469,3 +469,10 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   garbage in Attack mode. Killed stale screensaver Chromium process (was using
   CPU/GPU) during testing; use `mote --close-screensaver` if left running.
 - Bumped `mote.js?v=13`, `guest.js?v=8`, `tetris.js?v=3`.
+
+### T-spin soft-drop fix
+
+- `Player.softDrop()` now uses `move(0, 1, false)` so soft drop no longer clears
+  `lastActionRotation` (matching passive gravity); horizontal moves still clear
+  it. Rotate -> soft drop -> lock now detects T-spin; verified in Node.
+- Bumped `tetris.js?v=4`.
