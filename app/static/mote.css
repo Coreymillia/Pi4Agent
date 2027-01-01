@@ -155,6 +155,176 @@ html, body {
 .eye.left { left: 30%; }
 .eye.right { right: 30%; }
 
+/* ---- pet expressions / actions / emote ---- */
+.mote.expr-happy .eye {
+  height: calc(var(--mote-size) * 0.065);
+  top: 44%;
+  border-radius: 999px 999px 2px 2px;
+  animation: none;
+}
+.mote.expr-sleepy .eye {
+  width: calc(var(--mote-size) * 0.12);
+  height: 2px;
+  top: 45%;
+  border-radius: 2px;
+  animation: none;
+}
+.mote.expr-surprised .eye { transform: scale(1.25); animation: none; }
+.mote.expr-curious .eye.right { transform: scale(1.22); }
+.mote.expr-cranky .eye.left { transform: rotate(14deg) scaleY(0.82); animation: none; }
+.mote.expr-cranky .eye.right { transform: rotate(-14deg) scaleY(0.82); animation: none; }
+.mote.expr-sad .eye.left { transform: rotate(-10deg) scaleY(0.9); animation: none; }
+.mote.expr-sad .eye.right { transform: rotate(10deg) scaleY(0.9); animation: none; }
+
+.pet-emote {
+  position: absolute;
+  left: 50%;
+  top: -6%;
+  z-index: 6;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  color: #6b58c9;
+  opacity: 0;
+}
+.pet-emote svg { width: 17px; height: 17px; display: block; }
+.pet-emote.heart { color: #ff5c85; }
+.pet-emote.curious { color: #7256d6; }
+.pet-emote.sleep { color: #5a68c7; }
+.pet-emote.spark { color: #d89600; }
+.pet-emote.show { animation: pet-emote-float 1.3s ease-out forwards; }
+@keyframes pet-emote-float {
+  0% { opacity: 0; translate: 0 8px; scale: 0.7; }
+  20% { opacity: 1; scale: 1; }
+  100% { opacity: 0; translate: 0 -34px; scale: 1.05; }
+}
+
+.stage.pet-action-boop .mote {
+  animation: bob 6.4s ease-in-out infinite, pet-squish 0.55s ease;
+}
+@keyframes pet-squish {
+  0% { scale: 1 1; }
+  35% { scale: 1.13 0.88; }
+  70% { scale: 0.93 1.08; }
+  100% { scale: 1 1; }
+}
+.stage.pet-action-hop .mote-wrap {
+  animation: pet-hop 0.68s cubic-bezier(0.3, 0.75, 0.35, 1);
+}
+@keyframes pet-hop {
+  0% { translate: 0 0; }
+  32% { translate: 0 -4.5vh; }
+  60% { translate: 0 -6vh; }
+  100% { translate: 0 0; }
+}
+.stage.pet-action-zoomies .mote-wrap {
+  animation: pet-zoom 0.22s ease-in-out infinite;
+}
+@keyframes pet-zoom {
+  0%, 100% { translate: 0 0; rotate: -3deg; }
+  50% { translate: 0 -2vh; rotate: 3deg; }
+}
+.stage.pet-action-sit .mote {
+  animation: pet-sit 4s ease-in-out infinite;
+}
+@keyframes pet-sit {
+  0%, 100% { translate: 0 0; scale: 1 1; }
+  50% { translate: 0 3px; scale: 1.05 0.9; }
+}
+.stage.pet-action-look .mote {
+  animation: bob 6.4s ease-in-out infinite, pet-look 2.8s ease-in-out infinite alternate;
+}
+@keyframes pet-look {
+  from { rotate: -4deg; }
+  to { rotate: 4deg; }
+}
+
+/* ---- pet movement backgrounds / Mote ---- */
+.stage {
+  --pet-scroll-duration: 90s;
+  --pet-scroll-direction: normal;
+}
+.stage.pet-moving-right { --pet-scroll-duration: 16s; --pet-scroll-direction: normal; }
+.stage.pet-moving-left { --pet-scroll-duration: 16s; --pet-scroll-direction: reverse; }
+.stage.pet-action-zoomies { --pet-scroll-duration: 5s; }
+.stage.pet-moving-right .mote {
+  animation: pet-walk 0.48s ease-in-out infinite, pet-lean-right 0.7s ease-in-out infinite alternate;
+}
+.stage.pet-moving-left .mote {
+  animation: pet-walk 0.48s ease-in-out infinite, pet-lean-left 0.7s ease-in-out infinite alternate;
+}
+@keyframes pet-walk {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -3px; }
+}
+@keyframes pet-lean-right {
+  from { rotate: 0deg; scale: 1 1; }
+  to { rotate: 4deg; scale: 1.02 0.98; }
+}
+@keyframes pet-lean-left {
+  from { rotate: 0deg; scale: 1 1; }
+  to { rotate: -4deg; scale: 1.02 0.98; }
+}
+
+.pet-controls {
+  position: absolute;
+  left: 50%;
+  bottom: max(38px, calc(env(safe-area-inset-bottom) + 30px));
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 140, 165, 0.25);
+  background: rgba(6, 10, 16, 0.6);
+  backdrop-filter: blur(6px);
+}
+.pet-controls button {
+  min-width: 34px;
+  min-height: 30px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 140, 165, 0.25);
+  background: rgba(14, 20, 29, 0.72);
+  color: #dce7f3;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pet-controls button:active { background: rgba(var(--mood-rgb), 0.32); }
+.stage.scene-meadow .pet-controls {
+  border-color: rgba(30, 80, 110, 0.22);
+  background: rgba(255, 255, 255, 0.5);
+}
+.stage.scene-meadow .pet-controls button {
+  border-color: rgba(20, 70, 100, 0.22);
+  background: rgba(255, 255, 255, 0.78);
+  color: #12344d;
+}
+.stage.sleeping .pet-controls { opacity: 0; visibility: hidden; }
+@media (max-width: 460px) {
+  .pet-controls { gap: 3px; padding: 3px 4px; }
+  .pet-controls button { min-width: 30px; padding: 3px 5px; font-size: 10px; }
+}
+
 .thought-area {
   position: relative;
   z-index: 1;
@@ -957,11 +1127,16 @@ html, body {
   background: radial-gradient(circle at 38% 35%, #fff8b8, #ffd54f 66%, #ffb52e);
   box-shadow: 0 0 42px rgba(255, 216, 92, 0.65);
 }
+.meadow-clouds { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .meadow-clouds span {
   position: absolute;
+  left: 0;
   height: clamp(16px, 4.5vmin, 38px);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.86);
+  animation: cloud-drift 90s linear infinite;
+  animation-play-state: paused;
+  will-change: transform;
 }
 .meadow-clouds span::before,
 .meadow-clouds span::after {
@@ -972,9 +1147,15 @@ html, body {
 }
 .meadow-clouds span::before { width: 58%; height: 175%; left: 16%; bottom: 18%; }
 .meadow-clouds span::after { width: 42%; height: 145%; right: 13%; bottom: 22%; }
-.meadow-clouds span:nth-child(1) { top: 12%; left: 10%; width: clamp(64px, 16vmin, 140px); }
-.meadow-clouds span:nth-child(2) { top: 20%; left: 46%; width: clamp(46px, 12vmin, 106px); opacity: 0.8; }
-.meadow-clouds span:nth-child(3) { top: 8%; left: 70%; width: clamp(40px, 10vmin, 90px); opacity: 0.7; }
+.meadow-clouds span:nth-child(1) { top: 12%; width: clamp(64px, 16vmin, 140px); animation-duration: 95s; animation-delay: -25s; }
+.meadow-clouds span:nth-child(2) { top: 22%; width: clamp(46px, 12vmin, 106px); opacity: 0.78; animation-duration: 120s; animation-delay: -78s; }
+.meadow-clouds span:nth-child(3) { top: 7%; width: clamp(40px, 10vmin, 90px); opacity: 0.85; animation-duration: 78s; animation-delay: -52s; }
+.meadow-clouds span:nth-child(4) { top: 31%; width: clamp(34px, 8vmin, 72px); opacity: 0.58; animation-duration: 140s; animation-delay: -102s; }
+.meadow-clouds span:nth-child(5) { top: 16%; width: clamp(54px, 14vmin, 120px); opacity: 0.7; animation-duration: 106s; animation-delay: -6s; }
+@keyframes cloud-drift {
+  from { transform: translateX(-30vw); }
+  to { transform: translateX(125vw); }
+}
 .meadow-hills {
   position: absolute;
   left: -10%;
@@ -984,16 +1165,122 @@ html, body {
   background:
     radial-gradient(ellipse at 30% 100%, #7fcf6f 0%, #59ad4e 60%, transparent 62%),
     radial-gradient(ellipse at 78% 100%, #74c465 0%, #4f9f45 60%, transparent 63%);
+  background-size: 125% 100%;
   opacity: 0.9;
+  animation: hill-pan 34s linear infinite alternate;
+  animation-play-state: paused;
 }
+@keyframes hill-pan {
+  from { background-position: 0% 0; }
+  to { background-position: 45% 0; }
+}
+.meadow-trees {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 17%;
+  height: 36%;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.92;
+}
+.meadow-track {
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  height: 100%;
+  display: flex;
+  animation: meadow-scroll var(--pet-scroll-duration, 90s) linear infinite;
+  animation-direction: var(--pet-scroll-direction, normal);
+  animation-play-state: paused;
+  will-change: transform;
+}
+.meadow-set {
+  position: relative;
+  width: 50%;
+  height: 100%;
+  flex: 0 0 50%;
+}
+@keyframes meadow-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.meadow-tree {
+  position: absolute;
+  bottom: 0;
+  width: clamp(30px, 8vmin, 76px);
+  height: 74%;
+}
+.meadow-tree::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 14%;
+  height: 52%;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: linear-gradient(90deg, #6a482f, #563a26);
+}
+.meadow-tree::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 37%;
+  width: 100%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #7fd173 0%, #4f9f52 68%, #3b8046 100%);
+  box-shadow: 0 0 0 2px rgba(45, 105, 55, 0.15), inset -6px -8px 12px rgba(25, 75, 40, 0.22);
+}
+.meadow-tree:nth-child(1) { left: 4%; height: 82%; }
+.meadow-tree:nth-child(2) { left: 24%; height: 100%; width: clamp(38px, 9.5vmin, 88px); }
+.meadow-tree:nth-child(3) { left: 47%; height: 72%; }
+.meadow-tree:nth-child(4) { left: 69%; height: 92%; }
+.meadow-tree:nth-child(5) { left: 88%; height: 66%; }
 .meadow-grass {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   height: 24%;
+  overflow: hidden;
   background: linear-gradient(180deg, #63b956 0%, #3f9040 55%, #2f7435 100%);
   border-top: 2px solid rgba(170, 230, 130, 0.55);
+}
+.meadow-grass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 200%;
+  opacity: 0.55;
+  background: repeating-linear-gradient(
+    100deg,
+    transparent 0 20px,
+    rgba(170, 235, 130, 0.22) 20px 22px,
+    transparent 22px 48px
+  );
+  animation: meadow-scroll var(--pet-scroll-duration, 90s) linear infinite;
+  animation-direction: var(--pet-scroll-direction, normal);
+  animation-play-state: paused;
+}
+.stage.pet-moving-left .meadow-track,
+.stage.pet-moving-right .meadow-track,
+.stage.pet-action-zoomies .meadow-track,
+.stage.pet-moving-left .meadow-grass::before,
+.stage.pet-moving-right .meadow-grass::before,
+.stage.pet-action-zoomies .meadow-grass::before,
+.stage.pet-moving-left .meadow-clouds span,
+.stage.pet-moving-right .meadow-clouds span,
+.stage.pet-action-zoomies .meadow-clouds span,
+.stage.pet-moving-left .meadow-hills,
+.stage.pet-moving-right .meadow-hills,
+.stage.pet-action-zoomies .meadow-hills,
+.stage.pet-moving-left .meadow-flowers .meadow-set span,
+.stage.pet-moving-right .meadow-flowers .meadow-set span,
+.stage.pet-action-zoomies .meadow-flowers .meadow-set span {
+  animation-play-state: running;
 }
 .meadow-flowers {
   position: absolute;
@@ -1001,22 +1288,32 @@ html, body {
   right: 0;
   bottom: 0;
   height: 24%;
+  overflow: hidden;
   pointer-events: none;
 }
-.meadow-flowers span {
+.meadow-flowers .meadow-set span {
   position: absolute;
-  width: clamp(6px, 1.5vmin, 11px);
+  width: clamp(6px, 1.6vmin, 12px);
   aspect-ratio: 1;
   border-radius: 50%;
   background: #fff7a8;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35), 0 0 7px rgba(255, 240, 140, 0.5);
+  animation: flower-sway 3.6s ease-in-out infinite alternate;
+  animation-play-state: paused;
 }
-.meadow-flowers span:nth-child(1) { left: 8%; bottom: 30%; }
-.meadow-flowers span:nth-child(2) { left: 22%; bottom: 14%; background: #ffd1e6; }
-.meadow-flowers span:nth-child(3) { left: 37%; bottom: 34%; }
-.meadow-flowers span:nth-child(4) { left: 58%; bottom: 18%; background: #d7c6ff; }
-.meadow-flowers span:nth-child(5) { left: 76%; bottom: 32%; background: #ffd1e6; }
-.meadow-flowers span:nth-child(6) { left: 90%; bottom: 16%; }
+@keyframes flower-sway {
+  from { rotate: -6deg; }
+  to { rotate: 6deg; }
+}
+.meadow-flowers .meadow-set span:nth-child(1) { left: 6%; bottom: 30%; }
+.meadow-flowers .meadow-set span:nth-child(2) { left: 15%; bottom: 16%; background: #ffd1e6; animation-delay: -0.8s; }
+.meadow-flowers .meadow-set span:nth-child(3) { left: 26%; bottom: 36%; animation-delay: -1.6s; }
+.meadow-flowers .meadow-set span:nth-child(4) { left: 35%; bottom: 10%; background: #d7c6ff; animation-delay: -2.2s; }
+.meadow-flowers .meadow-set span:nth-child(5) { left: 48%; bottom: 28%; }
+.meadow-flowers .meadow-set span:nth-child(6) { left: 58%; bottom: 15%; background: #ffd1e6; animation-delay: -1.2s; }
+.meadow-flowers .meadow-set span:nth-child(7) { left: 70%; bottom: 34%; background: #fff7a8; animation-delay: -2.7s; }
+.meadow-flowers .meadow-set span:nth-child(8) { left: 82%; bottom: 20%; background: #d7c6ff; animation-delay: -0.4s; }
+.meadow-flowers .meadow-set span:nth-child(9) { left: 93%; bottom: 11%; background: #ffd1e6; animation-delay: -2s; }
 .stage.scene-meadow .scene {
   justify-content: center;
   padding-bottom: clamp(90px, 25vh, 160px);

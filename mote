@@ -192,6 +192,9 @@ ARGS=(
   --disable-infobars
   --hide-crash-restore-bubble
   --disable-features=Translate,MediaRouter
+  --disable-background-timer-throttling
+  --disable-backgrounding-occluded-windows
+  --disable-renderer-backgrounding
   --password-store=basic
   --autoplay-policy=no-user-gesture-required
 )

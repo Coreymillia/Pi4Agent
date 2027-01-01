@@ -516,3 +516,36 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   D-pad button releases already stop immediately on keyup/poll.
 - Bumped `tetris.js?v=7`, `tetris.css?v=4`. Verified MAP panel renders DAS/ARR
   selects above binding rows on 480×320; left open on SPI for tuning.
+
+### Meadow desktop pet + guest/controller control
+
+- Added `app/pet.py` shared `PetController`: tracks active movement sources
+  (-1/0/1, 3s TTL, summed/clamped), action sequence, last action, boops count.
+  API: `GET /api/pet/state`, `POST /api/pet/move`, `POST /api/pet/action`
+  (actions: boop/hop/zoomies/sit/look); guest allowed under `/api/pet/`.
+  Pet actions/moves touch a 25s game-active session so Mote/trivia generation
+  pauses while someone is actively interacting.
+- Meadow visuals: added drifting clouds (5, paused when idle), hill pan, trees
+  (5+5 scrolling track), grass texture track, 9+9 flowers; scroll/track/flower/
+  hill/cloud animations run only when stage has `pet-moving-left/right` or
+  `pet-action-zoomies`; otherwise paused to reduce Pi GPU/CPU load (measured
+  Chromium GPU/renderer dropping from ~108%/83% to ~50%/29% during idle).
+- Mote pet UI (`pet.js`, shared local+guest): polls shared state ~350ms, syncs
+  movement classes + action sequence; face expressions via mouth SVG paths and
+  eye CSS (neutral/happy/curious/sleepy/surprised/cranky/sad); bubble emotes
+  with SVG heart / ?, z, », !; animations for squish boop, hop, zoomies, sit,
+  look; baseline expression follows night/mood; Mote click/tap = boop.
+- Controls:
+  - Local gamepad (Gamepad API): stick/dpad move, Up hop, Down sit, A boop,
+    B Talk, X zoomies, Y look, Start Games, Back cycle scene. Keyboard fallback:
+    arrows move/hop/sit, Space boop.
+  - Guest `/guest`: floating pet control bar (◀ Hop Boop Zoom Sit Look ▶)
+    posts same API; shared state mirrors on device screens.
+- Responsiveness tweaks: launcher Chromium flags disable background timer
+  throttling/backgrounding/occlusion; llama-server launched via `/usr/bin/nice
+  -n 10` to keep UI priority. Remaining delay can occur while an in-progress
+  thought/trivia generation finishes.
+- Bumped `mote.css?v=11`, `pet.js?v=4`, `mote.js?v=15`, `guest.js?v=10`;
+  updated meadow screenshot (`assets/screenshots/mote-meadow.png`). Tested
+  shared API movement/boop, local/guest mirroring, face/action reactions on
+  SPI + HDMI. Scene left on Meadow for testing.

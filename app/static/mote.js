@@ -1453,6 +1453,38 @@
     );
   }
 
+  function anyUiOverlayOpen() {
+    return Boolean(
+      !els.chatOverlay.classList.contains("hidden") ||
+        !els.settingsOverlay.classList.contains("hidden") ||
+        !els.readerOverlay.classList.contains("hidden") ||
+        (els.gamesOverlay && !els.gamesOverlay.classList.contains("hidden")) ||
+        anyGameOpen()
+    );
+  }
+
+  async function cycleMoteScene() {
+    const scenes = ["classic", "window", "meadow"];
+    const current = (motePayload && motePayload.config && motePayload.config.scene) || "classic";
+    const next = scenes[(Math.max(0, scenes.indexOf(current)) + 1) % scenes.length];
+    try {
+      const res = await fetch("/api/mote/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scene: next }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      syncFromPayload(data);
+      updateWeather(data);
+      updateSettingsMeta(data);
+      updateMoodHoldStatus(data);
+      toast(`Scene: ${next}`);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+
   function syncGameActivity(force = false) {
     const active = anyGameOpen();
     const now = Date.now();
@@ -1624,6 +1656,18 @@
     }
     if (window.TetrisGame) {
       TetrisGame.init({ showTouch: false });
+    }
+    if (window.MotePet) {
+      MotePet.init({
+        mode: "local",
+        sourceId: `local-pet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        anyOverlayOpen: anyUiOverlayOpen,
+        onTalk: openChat,
+        onGames: openGames,
+        onCycleScene: cycleMoteScene,
+        getMood: () => (motePayload && motePayload.active_mood) || "",
+        getTimeInfo: currentTimeInfo,
+      });
     }
     bindEvents();
     pollMote();

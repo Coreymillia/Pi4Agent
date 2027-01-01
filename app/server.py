@@ -36,11 +36,13 @@ try:
     from guest_store import GuestStore
     from hw_stats import get_system_stats
     from mote import MoteEngine
+    from pet import PetController
     from trivia import TriviaService
 except ImportError:  # when imported as app.server from the repo root
     from .guest_store import GuestStore
     from .hw_stats import get_system_stats
     from .mote import MoteEngine
+    from .pet import PetController
     from .trivia import TriviaService
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -191,6 +193,7 @@ class ModelManager:
         self.mote = None
         self.guest = None
         self.trivia = None
+        self.pet = None
 
     # ---- game activity (pauses background AI while a game is open) -------
 
@@ -338,6 +341,9 @@ class ModelManager:
             self._stop_locked()
             t0 = time.monotonic()
             cmd = [
+                "/usr/bin/nice",
+                "-n",
+                "10",
                 str(self.llama_bin),
                 "-m",
                 str(self.model_path(model)),
@@ -586,6 +592,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 path.startswith("/api/guest/")
                 or path.startswith("/api/trivia/")
                 or path.startswith("/api/game/")
+                or path.startswith("/api/pet/")
                 or path == "/api/typing/scores"
             ):
                 self._send_json(403, {"error": "guest mode"})
@@ -593,6 +600,13 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/status":
             self._send_json(200, self.manager.status())
+            return
+        if path == "/api/pet/state":
+            pet = getattr(self.manager, "pet", None)
+            if pet is None:
+                self._send_json(503, {"error": "pet is not available"})
+                return
+            self._send_json(200, pet.snapshot())
             return
         if path == "/api/models":
             status = self.manager.status()
@@ -1145,6 +1159,52 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             200, {"ok": True, "entry": entry, "scores": guest.typing_scores(10)}
         )
 
+    def _handle_pet_move(self) -> None:
+        pet = getattr(self.manager, "pet", None)
+        if pet is None:
+            self._send_json(503, {"error": "pet is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("source_id")) or "local"
+        try:
+            direction = int(body.get("direction", 0))
+        except (TypeError, ValueError):
+            self._send_json(400, {"error": "direction must be -1, 0, or 1"})
+            return
+        if direction not in (-1, 0, 1):
+            self._send_json(400, {"error": "direction must be -1, 0, or 1"})
+            return
+        if direction != 0:
+            # Keep the UI responsive while someone is actively moving Mote.
+            self.manager.touch_game_session(f"pet-{session_id}", True)
+        self._send_json(200, pet.set_move(session_id, direction))
+
+    def _handle_pet_action(self) -> None:
+        pet = getattr(self.manager, "pet", None)
+        if pet is None:
+            self._send_json(503, {"error": "pet is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("source_id")) or "local"
+        action = str(body.get("action") or "")
+        try:
+            state = pet.action(session_id, action)
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        # Pause background AI briefly so pet actions mirror promptly and the
+        # browser has CPU headroom while someone is playing with Mote.
+        self.manager.touch_game_session(f"pet-{session_id}", True)
+        self._send_json(200, state)
+
     def _handle_game_active(self) -> None:
         try:
             body = self._read_json()
@@ -1232,6 +1292,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             path.startswith("/api/guest/")
             or path.startswith("/api/trivia/")
             or path.startswith("/api/game/")
+            or path.startswith("/api/pet/")
             or path == "/api/typing/scores"
         ):
             self._send_json(403, {"error": "guest mode"})
@@ -1263,6 +1324,10 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_typing_score_post()
         elif path == "/api/game/active":
             self._handle_game_active()
+        elif path == "/api/pet/move":
+            self._handle_pet_move()
+        elif path == "/api/pet/action":
+            self._handle_pet_action()
         elif path == "/api/trivia/session":
             self._handle_trivia_session()
         elif path == "/api/trivia/answer":
@@ -1548,6 +1613,7 @@ def main(argv: list[str] | None = None) -> int:
     manager.guest = guest
     trivia = TriviaService(manager, mote.state_dir)
     manager.trivia = trivia
+    manager.pet = PetController()
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True

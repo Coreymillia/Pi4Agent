@@ -20,3 +20,9 @@ llama.cpp/
 .DS_Store
 *.swp
 *~
+
+# Local reference projects (not part of Pi4Agent)
+ArduinoGotchi-M5Stick-esp32-Tamagotchi-main/
+Catode32-M5StickC-Plus2-main/
+ArduinoGotchi-M5Stick-esp32-Tamagotchi-main.zip
+Catode32-M5StickC-Plus2-main.zip

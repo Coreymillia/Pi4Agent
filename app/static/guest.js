@@ -888,6 +888,14 @@
     );
   }
 
+  function anyUiOverlayOpen() {
+    return Boolean(
+      !els.chatOverlay.classList.contains("hidden") ||
+        (els.gamesOverlay && !els.gamesOverlay.classList.contains("hidden")) ||
+        anyGameOpen()
+    );
+  }
+
   function syncGameActivity(force = false) {
     const active = anyGameOpen();
     const now = Date.now();
@@ -1012,6 +1020,17 @@
     }
     if (window.TetrisGame) {
       TetrisGame.init({ showTouch: true });
+    }
+    if (window.MotePet) {
+      MotePet.init({
+        mode: "guest",
+        sourceId: `guest-pet-${sessionId}`.slice(0, 64),
+        anyOverlayOpen: anyUiOverlayOpen,
+        onTalk: openChat,
+        onGames: openGames,
+        getMood: () => (motePayload && motePayload.active_mood) || "",
+        getTimeInfo: currentTimeInfo,
+      });
     }
     bindEvents();
     recordVisit();

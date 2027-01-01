@@ -199,6 +199,31 @@ models from the UI restarts `llama-server` with the new GGUF.
   expose the same Gamepad API controls, so if one feels laggy compare the other
   while checking Pi CPU load (`top` / `/api/mote/state`).
 
+## Meadow desktop pet & Mote controller
+
+- **Meadow world:** parallax drifting clouds, rolling hills, scrolling trees and
+  flowers, foreground grass; scroll motion runs only when Mote is walking or in
+  zoomies so idle CPU stays low. Mote stays centered while the world moves.
+- **Mote pet:** current blob with bounce/walk/lean, hop, sit, look, zoomies,
+  boop squish and face expressions (neutral, happy, curious, sleepy, surprised,
+  cranky, sad) plus small emote bubbles (heart, ?, z, etc.). Pure ambient
+  personality — no hunger/stat decay/death in this first pass.
+- **Local controls:** HORI controller (Gamepad API) or keyboard:
+  - Left stick / D-pad left-right or keyboard ←/→: walk (world scrolls)
+  - D-pad Up / stick Up or ↑: hop
+  - D-pad Down / stick Down or ↓: sit
+  - A/Cross or Space: boop; X/Square: zoomies; Y/Triangle: look
+  - B/Circle: Talk; Start/Options: Games menu; Back/Share: cycle scene
+- **Guest controls:** `/guest` has a floating control bar (◀, Hop, Boop, Zoom,
+  Sit, Look, ▶). Guests and local controls post to the same shared pet state
+  (`/api/pet/*`), so a visitor's boops/movement are mirrored on the installation
+  screens and vice versa. Clicking/tapping Mote also boops.
+- **Responsiveness:** pet interactions briefly pause background thought/trivia
+  generation and llama-server now starts at `nice -n 10`; the launcher also
+  disables Chromium background timer throttling so the unfocused SPI window
+  still polls and mirrors guest interactions. An in-progress generation may
+  still delay the first reaction until it finishes.
+
 ## Mote (autonomous presence) — `/mote`
 
 V1 of the art-piece mode, adapted from DaliCam's AutoBot to run on the local
@@ -244,8 +269,9 @@ model instead of Groq:
   - **Window Scene** — Mote sitting on a table, cream thought bubble in the top
     half, and a window showing the MST time-of-day sky (dawn/day/dusk/night)
     plus current NWS weather icon/condition/alerts.
-  - **Meadow** — blue sky, sun, clouds, grassy hills and flowers with Mote on
-    the grass and streamed thoughts in the middle.
+  - **Meadow** — blue sky, drifting clouds, rolling hills, parallax trees and
+    flowers, and Mote centered on the grass as a desktop pet (expressions,
+    bounce/walk/hop/boop actions, guest + controller control).
 - **Mood hold** (settings → **Mood**): off by default (**Normal** — Mote chooses its own mood each thought). Turn **Hold a mood** on to select a mood (Casual / Neutral, Happy, Excited, Curious, Calm, Sad, Cranky / Bad Day, Uneasy / Anxious, Playful, Wistful / Dreamy) and hold it for 1–8 hours (default **2 hours**); it is injected into the thought prompt, forced on saved thoughts, and automatically returns to Normal when the timer expires. A countdown and **Return to Normal** button appear while held. Mood changes the Mote glow, cursor, and button accents; the Window and Meadow scenes only receive subtle border/hover accents so text stays readable.
 - **Tap/click the glass** to count touches; the next thought can notice them.
 - **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black
@@ -415,6 +441,9 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET/POST` | `/api/guest/chat` | Load guest chat history / stream guest chat |
 | `POST` | `/api/guest/chat/delete` | Delete a guest session's chat history |
 | `GET/POST` | `/api/typing/scores` | Typing game top scores / save score |
+| `GET` | `/api/pet/state` | Shared Mote pet movement/action state |
+| `POST` | `/api/pet/move` | Set direction (`-1`/`0`/`1`) for a pet source |
+| `POST` | `/api/pet/action` | Trigger `boop`/`hop`/`zoomies`/`sit`/`look` |
 | `GET` | `/api/trivia/state` | Trivia bank counts, storage, generator status |
 | `GET` | `/api/trivia/next?session_id=` | Serve the next unused trivia question |
 | `POST` | `/api/trivia/answer` | Check a trivia answer |
@@ -436,8 +465,9 @@ Pi4Agent/
 │   ├── trivia.py          # background trivia generator + game service
 │   ├── trivia_store.py    # SQLite trivia bank/scores + GB pruning
 │   ├── trivia_facts.py    # curated simple facts for reliable trivia
+│   ├── pet.py             # shared Mote pet movement/action state
 │   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
-│   └── static/            # chat/mote/guest pages + typing/trivia/tetris games
+│   └── static/            # chat/mote/guest pages + typing/trivia/tetris/pet
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi
