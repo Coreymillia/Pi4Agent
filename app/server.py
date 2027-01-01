@@ -808,11 +808,14 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             "generating": bool(payload.get("generating")),
             "ready": bool(payload.get("ready")),
             "scene": config.get("scene", "classic"),
+            "active_mood": payload.get("active_mood") or state.get("mood") or "unsettled",
+            "mood_hold_active": bool(payload.get("mood_hold_active")),
             "weather": payload.get("weather")
             if config.get("weather_enabled", True)
             else None,
             "state": {
                 "mood": state.get("mood"),
+                "mood_hold_until": int(state.get("mood_hold_until") or 0),
                 "history": history,
                 "last_thought_at": state.get("last_thought_at"),
                 "total_thoughts": state.get("total_thoughts"),

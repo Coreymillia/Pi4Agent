@@ -32,6 +32,18 @@
   };
 
   const MOOD_PALETTE = {
+    casual: ["168, 180, 198", "#e3e9f1"],
+    neutral: ["168, 180, 198", "#e3e9f1"],
+    happy: ["255, 205, 100", "#f9ebb8"],
+    joyful: ["255, 205, 100", "#f9ebb8"],
+    excited: ["255, 150, 105", "#ffe0d0"],
+    eager: ["255, 150, 105", "#ffe0d0"],
+    sad: ["120, 140, 235", "#d8deff"],
+    melancholy: ["120, 140, 235", "#d8deff"],
+    cranky: ["255, 115, 85", "#ffd2c7"],
+    grumpy: ["255, 115, 85", "#ffd2c7"],
+    irritable: ["255, 115, 85", "#ffd2c7"],
+    annoyed: ["255, 115, 85", "#ffd2c7"],
     calm: ["98, 210, 190", "#d9f3ee"],
     serene: ["110, 200, 190", "#dff4f0"],
     content: ["120, 200, 170", "#e2f4e8"],
@@ -71,6 +83,7 @@
   let lastWeather = null;
   let currentScene = "classic";
   let lastWindowWeatherSig = "";
+  let wasMoodHeld = false;
 
   // ---- session --------------------------------------------------------
 
@@ -312,8 +325,9 @@
     stopPlayback();
     const token = typeToken;
     currentEntryId = entry.id != null ? entry.id : null;
+    const heldMood = motePayload && motePayload.mood_hold_active ? motePayload.active_mood : "";
     const fallbackMood = motePayload && motePayload.state ? motePayload.state.mood : "";
-    applyMood(entry.mood || fallbackMood || "unsettled");
+    applyMood(heldMood || entry.mood || fallbackMood || "unsettled");
     els.thought.classList.remove("placeholder");
     els.thought.textContent = "";
     els.wonderLine.classList.add("hidden");
@@ -394,6 +408,13 @@
     updateWeather(payload);
     applyScene((payload && payload.scene) || "classic");
     updateSceneEnvironment(payload && payload.weather);
+    const holdActive = Boolean(payload && payload.mood_hold_active);
+    if (holdActive && payload.active_mood) {
+      applyMood(payload.active_mood);
+    } else if (wasMoodHeld && payload && payload.active_mood) {
+      applyMood(payload.active_mood);
+    }
+    wasMoodHeld = holdActive;
 
     if (sleepingState === null || sleeping !== sleepingState) {
       sleepingState = sleeping;

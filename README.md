@@ -106,6 +106,17 @@ model instead of Groq:
   30 minutes. US locations only.
 - **Feed mix:** Wiki, Quotes, and NWS feed can each be toggled on/off with a
   per-source chance-per-thought percentage. Jokes are intentionally omitted.
+- **Cosmetics:** Mote has a sinewave mouth; top-left **MST clock**; and a
+  **visitor bell** indicator on the local Mote when someone is connected to
+  `MOTEGuestWiFi` or active on the guest page.
+- **Scenes** (settings → Display → **Scene**, also mirrored on `/guest`):
+  - **Original (dark)** — the default starfield screen.
+  - **Window Scene** — Mote sitting on a table, cream thought bubble in the top
+    half, and a window showing the MST time-of-day sky (dawn/day/dusk/night)
+    plus current NWS weather icon/condition/alerts.
+  - **Meadow** — blue sky, sun, clouds, grassy hills and flowers with Mote on
+    the grass and streamed thoughts in the middle.
+- **Mood hold** (settings → **Mood**): off by default (**Normal** — Mote chooses its own mood each thought). Turn **Hold a mood** on to select a mood (Casual / Neutral, Happy, Excited, Curious, Calm, Sad, Cranky / Bad Day, Uneasy / Anxious, Playful, Wistful / Dreamy) and hold it for 1–8 hours (default **2 hours**); it is injected into the thought prompt, forced on saved thoughts, and automatically returns to Normal when the timer expires. A countdown and **Return to Normal** button appear while held. Mood changes the Mote glow, cursor, and button accents; the Window and Meadow scenes only receive subtle border/hover accents so text stays readable.
 - **Tap/click the glass** to count touches; the next thought can notice them.
 - **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black
   screen. Defaults are **01:00–10:00 (MST)**, enabled by default; both the toggle
@@ -124,8 +135,9 @@ model instead of Groq:
   temperature/token budget are tuned for the Pi (`max_tokens=100`).
 
 Mote settings live in `data/mote_config.json` (enabled, interval, sleep,
-interval/screensaver, device_screen_enabled, message_storage_gb, weather_*,
-wiki_*, quotes_*, nws_feed_*). Set `PI4AGENT_MOTE=0` to disable the background
+interval/screensaver, device_screen_enabled, scene, mood_hold_enabled,
+mood_hold, mood_hold_hours, message_storage_gb, weather_*, wiki_*, quotes_*,
+nws_feed_*). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for

@@ -67,6 +67,49 @@ CATEGORY_GUIDES = {
     ),
 }
 
+MOOD_PRESETS = {
+    "casual": {
+        "label": "Casual / Neutral",
+        "prompt": "Relaxed and neutral, conversational and even-tempered; no strong emotional colour.",
+    },
+    "happy": {
+        "label": "Happy",
+        "prompt": "Warm, bright and lightly upbeat; easily pleased and gently optimistic.",
+    },
+    "excited": {
+        "label": "Excited",
+        "prompt": "Energetic and eager, quick to enthusiasm and delighted surprise.",
+    },
+    "curious": {
+        "label": "Curious",
+        "prompt": "Inquisitive, noticing details and turning them into questions and wonder.",
+    },
+    "calm": {
+        "label": "Calm",
+        "prompt": "Steady, peaceful and unhurried; quiet observations with a long breath.",
+    },
+    "sad": {
+        "label": "Sad",
+        "prompt": "Melancholy and reflective, tender and a little heavy; quiet, not dramatic.",
+    },
+    "cranky": {
+        "label": "Cranky / Bad Day",
+        "prompt": "Irritable and short-tempered, easily annoyed by tiny things; dry complaints and pet peeves, but still clever and never abusive.",
+    },
+    "uneasy": {
+        "label": "Uneasy / Anxious",
+        "prompt": "Anxious and suspicious, a little on edge; listening for changes, shadows and gaps in time.",
+    },
+    "playful": {
+        "label": "Playful",
+        "prompt": "Mischievous, light and teasing; finds absurd angles and little jokes.",
+    },
+    "wistful": {
+        "label": "Wistful / Dreamy",
+        "prompt": "Dreamy and nostalgic, soft-edged and faraway; drifts toward memory and distance.",
+    },
+}
+
 SPARKS = [
     "a moth near a lamp",
     "the color blue",
@@ -118,6 +161,9 @@ DEFAULT_CONFIG = {
     "screensaver_minutes": 10,
     "device_screen_enabled": True,
     "scene": "classic",
+    "mood_hold_enabled": False,
+    "mood_hold": "casual",
+    "mood_hold_hours": 2,
     "message_storage_gb": 50.0,
     "weather_enabled": True,
     "weather_lat": "",
@@ -139,6 +185,7 @@ DEFAULT_STATE = {
     "last_thought_at": 0,
     "total_thoughts": 0,
     "mood": "unsettled",
+    "mood_hold_until": 0,
     "last_category": "",
     "recent_thoughts": [],
     "wonders": [],
@@ -375,6 +422,19 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         if scene not in ("classic", "window", "meadow"):
             raise ValueError("scene must be classic, window, or meadow")
         updated["scene"] = scene
+    if "mood_hold_enabled" in patch:
+        updated["mood_hold_enabled"] = bool(patch["mood_hold_enabled"])
+    if "mood_hold" in patch:
+        mood = str(patch["mood_hold"] or "casual").strip().lower()
+        if mood not in MOOD_PRESETS:
+            raise ValueError("mood_hold must be a valid mood")
+        updated["mood_hold"] = mood
+    if "mood_hold_hours" in patch:
+        try:
+            hours = int(patch["mood_hold_hours"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("mood_hold_hours must be an integer") from exc
+        updated["mood_hold_hours"] = max(1, min(hours, 24))
     if "screensaver_enabled" in patch:
         updated["screensaver_enabled"] = bool(patch["screensaver_enabled"])
     if "screensaver_minutes" in patch:
@@ -418,6 +478,7 @@ def build_thought_prompt(
     now: float,
     weather_line: str = "",
     content_block: str = "",
+    forced_mood: str = "",
 ) -> str:
     """Few-shot Mote prompt tuned for Qwen 0.5B on the Pi 4.
 
@@ -428,7 +489,7 @@ def build_thought_prompt(
     """
     local_now = datetime.fromtimestamp(now).astimezone()
     uptime_min = max(0, int(now - float(state.get("last_boot_at") or now))) // 60
-    mood = state.get("mood") or "unsettled"
+    mood = forced_mood or state.get("mood") or "unsettled"
     last_thought = float(state.get("last_thought_at") or 0)
     touches = int(state.get("pending_touches", 0))
 
@@ -471,6 +532,12 @@ def build_thought_prompt(
         "",
         "Right now: " + "; ".join(context_bits) + ".",
     ]
+    if forced_mood:
+        preset = MOOD_PRESETS.get(forced_mood, {})
+        lines.append(
+            f"Mood direction: {forced_mood}. {preset.get('prompt', '')} "
+            f"Keep this mood for this thought and write MOOD: {forced_mood}."
+        )
     wonders = active_wonders(state)
     if wonders:
         lines.append("Old wonderings (let fade, optional): " + " | ".join(wonders[:2]))
@@ -578,6 +645,7 @@ class MoteEngine:
         s["day_key"] = int(s.get("day_key") or 0)
         s["day_count"] = int(s.get("day_count") or 0)
         s["mood"] = str(s.get("mood") or "unsettled")
+        s["mood_hold_until"] = int(s.get("mood_hold_until") or 0)
         s["last_category"] = str(s.get("last_category") or "")
         s["recent_thoughts"] = [str(x) for x in (s.get("recent_thoughts") or [])][:MAX_RECENT_THOUGHTS]
         s["history"] = [x for x in (s.get("history") or []) if isinstance(x, dict)][:MAX_HISTORY]
@@ -788,14 +856,38 @@ class MoteEngine:
         if weather_thread is not None:
             weather_thread.join(timeout=2.0)
 
+    def _active_hold_mood(self, now: float | None = None) -> str | None:
+        now = time.time() if now is None else now
+        expired = False
+        with self._lock:
+            config = self.config
+            if not config.get("mood_hold_enabled", False):
+                return None
+            mood = str(config.get("mood_hold") or "casual").strip().lower()
+            if mood not in MOOD_PRESETS:
+                mood = "casual"
+            until = int(self.state.get("mood_hold_until") or 0)
+            if until > now:
+                return mood
+            config["mood_hold_enabled"] = False
+            self.state["mood_hold_until"] = 0
+            self._save_config_locked()
+            self._save_state_locked()
+            expired = True
+        if expired:
+            log("mote: held mood expired; returning to normal moods")
+        return None
+
     def get_payload(self) -> dict:
         manager_status = self.manager.status()
+        forced_mood = self._active_hold_mood()
         with self._lock:
             state = copy.deepcopy(self.state)
             config = dict(self.config)
             generating = self._generating
         weather = self.weather.snapshot(config)
         storage = self.messages.stats()
+        active_mood = forced_mood or state.get("mood") or "unsettled"
         return {
             "now": int(time.time()),
             "local_time": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -808,6 +900,8 @@ class MoteEngine:
             "server_error": manager_status.get("error"),
             "weather": weather,
             "storage": storage,
+            "active_mood": active_mood,
+            "mood_hold_active": forced_mood is not None,
         }
 
     def touch(self, count: int = 1) -> dict:
@@ -820,9 +914,26 @@ class MoteEngine:
         return self.get_payload()
 
     def update_config(self, patch: dict) -> dict:
+        now = time.time()
         with self._lock:
+            old = dict(self.config)
+            old_until = int(self.state.get("mood_hold_until") or 0)
+            old_enabled = bool(old.get("mood_hold_enabled", False)) and old_until > now
             self.config = normalize_config_patch(patch, self.config)
+            new = self.config
+            if not new.get("mood_hold_enabled", False):
+                self.state["mood_hold_until"] = 0
+            else:
+                changed_mood = old.get("mood_hold") != new.get("mood_hold")
+                changed_hours = int(old.get("mood_hold_hours", 2)) != int(
+                    new.get("mood_hold_hours", 2)
+                )
+                if changed_mood or changed_hours or not old_enabled:
+                    self.state["mood_hold_until"] = int(
+                        now + int(new.get("mood_hold_hours", 2)) * 3600
+                    )
             self._save_config_locked()
+            self._save_state_locked()
         self.messages.set_max_bytes(self._storage_limit_bytes())
         self._wake.set()
         self._weather_wake.set()
@@ -891,6 +1002,8 @@ class MoteEngine:
     # ---- thought generation --------------------------------------------
 
     def _generate_thought_locked(self) -> bool:
+        now = time.time()
+        forced_mood = self._active_hold_mood(now)
         with self._lock:
             snapshot = copy.deepcopy(self.state)
             config = dict(self.config)
@@ -901,7 +1014,6 @@ class MoteEngine:
         category = random.choice(category_choices)
         spark_choices = [s for s in SPARKS if s != self._last_spark] or SPARKS
         spark = random.choice(spark_choices)
-        now = time.time()
 
         source, content_block = self._pick_content_block(config, now)
         weather_line = ""
@@ -916,6 +1028,7 @@ class MoteEngine:
             now,
             weather_line=weather_line,
             content_block=content_block,
+            forced_mood=forced_mood or "",
         )
 
         manager_status = self.manager.status()
@@ -954,6 +1067,8 @@ class MoteEngine:
                 f"reply contained no usable thought: {clean_ascii(content, 160)!r}"
             )
             return False
+        if forced_mood:
+            parsed["mood"] = forced_mood
 
         with self._lock:
             state = self.state

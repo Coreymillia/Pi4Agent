@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=6">
+  <link rel="stylesheet" href="/mote.css?v=7">
   <link rel="stylesheet" href="/typing.css?v=1">
 </head>
 <body>
@@ -161,6 +161,40 @@
         </label>
         <p class="hint">Uncheck to ignore the 3.5" display without rebooting; Mote stays on HDMI.</p>
 
+        <div class="section-title">Mood</div>
+        <label class="row">
+          <span>Hold a mood</span>
+          <input id="cfg-mood-hold-enabled" type="checkbox">
+        </label>
+        <label class="row">
+          <span>Mood</span>
+          <select id="cfg-mood-hold">
+            <option value="casual">Casual / Neutral</option>
+            <option value="happy">Happy</option>
+            <option value="excited">Excited</option>
+            <option value="curious">Curious</option>
+            <option value="calm">Calm</option>
+            <option value="sad">Sad</option>
+            <option value="cranky">Cranky / Bad Day</option>
+            <option value="uneasy">Uneasy / Anxious</option>
+            <option value="playful">Playful</option>
+            <option value="wistful">Wistful / Dreamy</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Hold for</span>
+          <select id="cfg-mood-hold-hours">
+            <option value="1">1 hour</option>
+            <option value="2" selected>2 hours</option>
+            <option value="4">4 hours</option>
+            <option value="6">6 hours</option>
+            <option value="8">8 hours</option>
+          </select>
+        </label>
+        <p class="hint">Off = Normal (Mote chooses its mood each thought). On = holds the selected mood for a while, then returns to Normal automatically.</p>
+        <p id="mood-hold-status" class="hint hidden"></p>
+        <button id="mood-return-normal" class="action-btn secondary hidden" type="button">Return to Normal</button>
+
         <div class="section-title">Weather (NWS)</div>
         <label class="row">
           <span>Weather</span>
@@ -233,6 +267,6 @@
   </div>
 
   <script src="/typing.js?v=1"></script>
-  <script src="/mote.js?v=6"></script>
+  <script src="/mote.js?v=7"></script>
 </body>
 </html>

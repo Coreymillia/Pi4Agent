@@ -141,6 +141,25 @@ Desktop icon fix:
 - Re-verified: both screens display new Exit button, settings panel shows sleep
   selects, close-window API closes only HDMI profile, main remains.
 
+### Cosmetic follow-up (mouth, clock, visitor bell, scenes)
+
+- Added sinewave mouth SVG to Mote blob (animated subtle breathe) on local +
+  guest pages.
+- Top-left MST clock (fixed UTC-7, labeled MST) on local + guest pages.
+- Local Mote top-left visitor bell: server `/api/mote/state` includes `guest`
+  activity (`active_visitors` from 90s heartbeat + `ap_clients` via
+  `iw dev wlan1 station dump`); bell shows count while a guest is connected.
+- Added `scene` config (classic/window/meadow), selectable in settings Display
+  and mirrored on guest page; guest state exposes scene.
+  - Window Scene: table, cream bubble top half, Mote bottom-left, window with
+    MST time-of-day sky + NWS icon/condition/alerts; header/clock clear of text.
+  - Meadow: sky gradient, sun, clouds, hills/grass/flowers, Mote on grass,
+    translucent thought backdrop for readable dark text.
+- Bumped static asset versions (`mote.css?v=6`, `mote.js?v=6`, guest assets) so
+  the new UI actually loads on Chromium windows.
+- Tested screenshots on SPI + HDMI for all 3 scenes, bell displayed when test
+  visitor active (removed test row), scene restored to classic.
+
 ### Captive portal follow-up
 
 - Wildcard DNS via `/etc/NetworkManager/dnsmasq-shared.d/pi4agent-captive.conf`:
@@ -244,3 +263,27 @@ cat ~/Pi4Agent/data/mote_state.json
 curl -s http://127.0.0.1:8000/api/mote/state | python3 -m json.tool
 cd ~/Pi4Agent && ./scripts/start-webui.sh
 ```
+
+### Phase 4a — Held moods (Normal + timed hold)
+
+- Design approved: default **Normal** lets the model write its `MOOD:` line each
+  thought; optional **Hold a mood** selects one of ten presets
+  (casual, happy, excited, curious, calm, sad, cranky, uneasy, playful,
+  wistful), holds it for a chosen duration (1–8h UI, default 2h), then returns
+  to Normal. No scheduled/weather mood shifting yet.
+- Backend: `MOOD_PRESETS` labels/prompt hints; config `mood_hold_enabled`,
+  `mood_hold`, `mood_hold_hours`; state `mood_hold_until`. `get_payload` exposes
+  `active_mood` and `mood_hold_active`; guest state mirrors both. While held,
+  the prompt includes a mood-direction line and the parsed mood is forced to
+  the held mood even if the small model writes another word. Expiry clears the
+  hold and timer; changing mood/duration resets the timer; saving unrelated
+  settings keeps it. Unchanged full-setting saves do not reset the countdown.
+- UI: Mood section in settings with toggle, mood select, duration select,
+  countdown, and **Return to Normal**; palette entries for all presets on local
+  and guest pages; held mood color persists during random replay. Window and
+  Meadow scene accents tint only bubble/border/hover — text/sky unchanged.
+- Tested on Pi: cranky hold colored SPI Mote red-orange, guest state mirrored
+  `active_mood=cranky`, generated thought #117 saved with mood `cranky` while
+  held; returned to Normal (hold disabled, timer cleared). Local tests passed
+  for prompt directive, timer preservation/reset, expiry cleanup, and disable.
+- Bumped `mote.css?v=7`, `mote.js?v=7`, `guest.js?v=3`.

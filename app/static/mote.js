@@ -31,6 +31,11 @@
     cfgScreensaverMinutes: $("cfg-screensaver-minutes"),
     cfgDeviceScreen: $("cfg-device-screen"),
     cfgScene: $("cfg-scene"),
+    cfgMoodHoldEnabled: $("cfg-mood-hold-enabled"),
+    cfgMoodHold: $("cfg-mood-hold"),
+    cfgMoodHoldHours: $("cfg-mood-hold-hours"),
+    moodHoldStatus: $("mood-hold-status"),
+    moodReturnNormal: $("mood-return-normal"),
     cfgWeatherEnabled: $("cfg-weather-enabled"),
     cfgWeatherLat: $("cfg-weather-lat"),
     cfgWeatherLon: $("cfg-weather-lon"),
@@ -61,6 +66,18 @@
   };
 
   const MOOD_PALETTE = {
+    casual: ["168, 180, 198", "#e3e9f1"],
+    neutral: ["168, 180, 198", "#e3e9f1"],
+    happy: ["255, 205, 100", "#f9ebb8"],
+    joyful: ["255, 205, 100", "#f9ebb8"],
+    excited: ["255, 150, 105", "#ffe0d0"],
+    eager: ["255, 150, 105", "#ffe0d0"],
+    sad: ["120, 140, 235", "#d8deff"],
+    melancholy: ["120, 140, 235", "#d8deff"],
+    cranky: ["255, 115, 85", "#ffd2c7"],
+    grumpy: ["255, 115, 85", "#ffd2c7"],
+    irritable: ["255, 115, 85", "#ffd2c7"],
+    annoyed: ["255, 115, 85", "#ffd2c7"],
     calm: ["98, 210, 190", "#d9f3ee"],
     serene: ["110, 200, 190", "#dff4f0"],
     content: ["120, 200, 170", "#e2f4e8"],
@@ -104,6 +121,20 @@
   let lastWeather = null;
   let currentScene = "classic";
   let lastWindowWeatherSig = "";
+  let wasMoodHeld = false;
+
+  const MOOD_LABELS = {
+    casual: "Casual / Neutral",
+    happy: "Happy",
+    excited: "Excited",
+    curious: "Curious",
+    calm: "Calm",
+    sad: "Sad",
+    cranky: "Cranky / Bad Day",
+    uneasy: "Uneasy / Anxious",
+    playful: "Playful",
+    wistful: "Wistful / Dreamy",
+  };
 
   // ---- mood colours ---------------------------------------------------
 
@@ -154,8 +185,9 @@
     stopPlayback();
     const token = typeToken;
     currentEntryId = entry.id != null ? entry.id : null;
+    const heldMood = motePayload && motePayload.mood_hold_active ? motePayload.active_mood : "";
     const fallbackMood = motePayload && motePayload.state ? motePayload.state.mood : "";
-    applyMood(entry.mood || fallbackMood || "unsettled");
+    applyMood(heldMood || entry.mood || fallbackMood || "unsettled");
 
     els.thought.classList.remove("placeholder");
     els.thought.textContent = "";
@@ -254,6 +286,13 @@
     applyScene(config.scene || "classic");
     updateSceneEnvironment(payload.weather);
     updateGuestAlert(payload.guest);
+    const holdActive = Boolean(payload.mood_hold_active);
+    if (holdActive && payload.active_mood) {
+      applyMood(payload.active_mood);
+    } else if (wasMoodHeld && payload.active_mood) {
+      applyMood(payload.active_mood);
+    }
+    wasMoodHeld = holdActive;
 
     if (sleepingState === null || sleeping !== sleepingState) {
       sleepingState = sleeping;
@@ -500,6 +539,7 @@
       syncFromPayload(payload);
       updateWeather(payload);
       updateSettingsMeta(payload);
+      updateMoodHoldStatus(payload);
     } catch (_err) {
       if (!history.length) showPlaceholder("…");
     } finally {
@@ -590,6 +630,43 @@
     if (normalized) select.value = normalized;
   }
 
+  function ensureMoodHoursOption(value) {
+    const existing = Array.from(els.cfgMoodHoldHours.options).some(
+      (opt) => Number(opt.value) === value
+    );
+    if (!existing) {
+      const opt = document.createElement("option");
+      opt.value = String(value);
+      opt.textContent = `${value} hour${value === 1 ? "" : "s"}`;
+      els.cfgMoodHoldHours.appendChild(opt);
+    }
+  }
+
+  function moodLabel(mood) {
+    return MOOD_LABELS[mood] || mood || "—";
+  }
+
+  function updateMoodHoldStatus(payload) {
+    if (!payload || !els.moodHoldStatus) return;
+    const config = payload.config || {};
+    const state = payload.state || {};
+    const until = Number(state.mood_hold_until) || 0;
+    const remaining = Math.max(0, until - Date.now() / 1000);
+    const active = Boolean(payload.mood_hold_active) && remaining > 0;
+    if (active) {
+      const label = moodLabel(payload.active_mood || config.mood_hold);
+      const hours = Math.floor(remaining / 3600);
+      const minutes = Math.max(0, Math.floor((remaining % 3600) / 60));
+      const timeLeft = hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+      els.moodHoldStatus.textContent = `Mood held: ${label} · ${timeLeft} left · returns to Normal`;
+      els.moodHoldStatus.classList.remove("hidden");
+      els.moodReturnNormal.classList.remove("hidden");
+    } else {
+      els.moodHoldStatus.classList.add("hidden");
+      els.moodReturnNormal.classList.add("hidden");
+    }
+  }
+
   function ensureIntervalOption(value) {
     const existing = Array.from(els.cfgInterval.options).some(
       (opt) => Number(opt.value) === value
@@ -632,6 +709,11 @@
         `Guests: ${active} active · ${Number(guest.visitors) || 0} total`
       );
     }
+    if (payload.active_mood) {
+      lines.push(
+        `Mood: ${moodLabel(payload.active_mood)}${payload.mood_hold_active ? " (held)" : " (normal)"}`
+      );
+    }
     const storage = payload.storage || {};
     if (storage.count != null) {
       const usedGb = (Number(storage.bytes) || 0) / 1024 ** 3;
@@ -666,6 +748,14 @@
     els.cfgScreensaverMinutes.value = String(Number(config.screensaver_minutes) || 10);
     els.cfgDeviceScreen.checked = config.device_screen_enabled !== false;
     els.cfgScene.value = config.scene || "classic";
+    els.cfgMoodHoldEnabled.checked = Boolean(config.mood_hold_enabled);
+    els.cfgMoodHold.value = MOOD_LABELS[config.mood_hold]
+      ? config.mood_hold
+      : "casual";
+    const holdHours = Number(config.mood_hold_hours) || 2;
+    ensureMoodHoursOption(holdHours);
+    els.cfgMoodHoldHours.value = String(holdHours);
+    updateMoodHoldStatus(motePayload);
     els.cfgWeatherEnabled.checked = config.weather_enabled !== false;
     els.cfgWeatherLat.value = config.weather_lat || "";
     els.cfgWeatherLon.value = config.weather_lon || "";
@@ -703,6 +793,9 @@
         screensaver_minutes: Number(els.cfgScreensaverMinutes.value) || 10,
         device_screen_enabled: els.cfgDeviceScreen.checked,
         scene: els.cfgScene.value || "classic",
+        mood_hold_enabled: els.cfgMoodHoldEnabled.checked,
+        mood_hold: els.cfgMoodHold.value || "casual",
+        mood_hold_hours: Number(els.cfgMoodHoldHours.value) || 2,
         weather_enabled: els.cfgWeatherEnabled.checked,
         weather_lat: els.cfgWeatherLat.value.trim(),
         weather_lon: els.cfgWeatherLon.value.trim(),
@@ -730,11 +823,40 @@
       syncFromPayload(data);
       updateWeather(data);
       updateSettingsMeta(data);
+      updateMoodHoldStatus(data);
       toast("Settings saved");
     } catch (err) {
       toast(`Could not save: ${err.message || err}`, true);
     } finally {
       els.saveSettings.disabled = false;
+    }
+  }
+
+  async function returnToNormalMood() {
+    els.moodReturnNormal.disabled = true;
+    try {
+      const res = await fetch("/api/mote/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mood_hold_enabled: false }),
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {
+        data = {};
+      }
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      els.cfgMoodHoldEnabled.checked = false;
+      syncFromPayload(data);
+      updateWeather(data);
+      updateSettingsMeta(data);
+      updateMoodHoldStatus(data);
+      toast("Returned to Normal moods");
+    } catch (err) {
+      toast(`Could not return to Normal: ${err.message || err}`, true);
+    } finally {
+      els.moodReturnNormal.disabled = false;
     }
   }
 
@@ -1118,6 +1240,7 @@
     els.chatForm.addEventListener("submit", sendChat);
     els.saveSettings.addEventListener("click", saveSettings);
     els.thinkNow.addEventListener("click", thinkNow);
+    els.moodReturnNormal.addEventListener("click", returnToNormalMood);
     els.readChatBtn.addEventListener("click", openReader);
     els.readerClose.addEventListener("click", () =>
       els.readerOverlay.classList.add("hidden")
