@@ -106,6 +106,12 @@ model instead of Groq:
   30 minutes. US locations only.
 - **Feed mix:** Wiki, Quotes, and NWS feed can each be toggled on/off with a
   per-source chance-per-thought percentage. Jokes are intentionally omitted.
+- **Distant memory** (settings → **Distant memory**): a separate per-thought
+  chance (default **12%**) to draw an archived thought older than a chosen age
+  (default **50 thoughts**). Small models copied full old thoughts verbatim, so
+  the prompt receives only a sparse four-word trace from the old thought (for
+  example `light, shadows, cold, window`) and is told to let it subtly color a
+  new thought rather than repeat or list it. Source is shown as `memory`.
 - **Cosmetics:** Mote has a sinewave mouth; top-left **MST clock**; and a
   **visitor bell** indicator on the local Mote when someone is connected to
   `MOTEGuestWiFi` or active on the guest page.
@@ -137,7 +143,8 @@ model instead of Groq:
 Mote settings live in `data/mote_config.json` (enabled, interval, sleep,
 interval/screensaver, device_screen_enabled, scene, mood_hold_enabled,
 mood_hold, mood_hold_hours, message_storage_gb, weather_*, wiki_*, quotes_*,
-nws_feed_*). Set `PI4AGENT_MOTE=0` to disable the background
+nws_feed_*, distant_memory_enabled, distant_memory_percent,
+distant_memory_min_age). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for

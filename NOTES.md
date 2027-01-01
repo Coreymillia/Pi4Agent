@@ -313,3 +313,12 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   crank mood preserved. Restored feeds (wiki/quotes/nws on) and memory defaults
   (12%, 50). Logs show chosen memory ID + trace.
 - Bumped `mote.js?v=8`.
+
+### README refresh (offline, Pi powered down)
+
+- Moved the Mote art-project description to the top of `README.md` (title
+  `Mote — An Autonomous AI Art Experiment`) and kept Pi4Agent stack details
+  under **The Pi4Agent stack**.
+- Added screenshots from earlier local captures under `assets/screenshots/`:
+  classic, Window scene, Meadow scene, cranky held mood on the 3.5" SPI screen,
+  guest page, and typing game overlay.
