@@ -25,6 +25,28 @@
     cfgSleepEnd: $("cfg-sleep-end"),
     cfgScreensaverEnabled: $("cfg-screensaver-enabled"),
     cfgScreensaverMinutes: $("cfg-screensaver-minutes"),
+    cfgDeviceScreen: $("cfg-device-screen"),
+    cfgWeatherEnabled: $("cfg-weather-enabled"),
+    cfgWeatherLat: $("cfg-weather-lat"),
+    cfgWeatherLon: $("cfg-weather-lon"),
+    cfgWeatherRefresh: $("cfg-weather-refresh"),
+    cfgWikiEnabled: $("cfg-wiki-enabled"),
+    cfgWikiPercent: $("cfg-wiki-percent"),
+    cfgQuotesEnabled: $("cfg-quotes-enabled"),
+    cfgQuotesPercent: $("cfg-quotes-percent"),
+    cfgNwsFeedEnabled: $("cfg-nws-feed-enabled"),
+    cfgNwsFeedPercent: $("cfg-nws-feed-percent"),
+    cfgStorageGb: $("cfg-storage-gb"),
+    readChatBtn: $("read-chat-btn"),
+    readerOverlay: $("reader-overlay"),
+    readerClose: $("reader-close"),
+    readerMeta: $("reader-meta"),
+    readerMessages: $("reader-messages"),
+    readerOlder: $("reader-older"),
+    weather: $("weather"),
+    weatherIcon: $("weather-icon"),
+    weatherText: $("weather-text"),
+    weatherAlerts: $("weather-alerts"),
     settingsMeta: $("settings-meta"),
     saveSettings: $("save-settings"),
     thinkNow: $("think-now"),
@@ -55,7 +77,7 @@
   let motePayload = null;
   let history = [];
   let latestTs = 0;
-  let currentIndex = 0;
+  let currentEntryId = null;
   let typeToken = 0;
   let typeTimer = null;
   let holdTimer = null;
@@ -68,6 +90,9 @@
 
   let chatMessages = [];
   let chatBusy = false;
+
+  let readerLoading = false;
+  let readerOlderId = null;
 
   // ---- mood colours ---------------------------------------------------
 
@@ -117,6 +142,7 @@
     if (!entry) return;
     stopPlayback();
     const token = typeToken;
+    currentEntryId = entry.id != null ? entry.id : null;
     const fallbackMood = motePayload && motePayload.state ? motePayload.state.mood : "";
     applyMood(entry.mood || fallbackMood || "unsettled");
 
@@ -147,9 +173,7 @@
       holdTimer = setTimeout(() => {
         holdTimer = null;
         if (token !== typeToken) return;
-        if (!history.length) return;
-        currentIndex = (currentIndex + 1) % history.length;
-        playEntry(history[currentIndex]);
+        playRandomPastThought(token);
       }, hold);
     };
 
@@ -165,6 +189,35 @@
     };
 
     typeTimer = setTimeout(tick, 180);
+  }
+
+  async function playRandomPastThought(token) {
+    if (token !== typeToken) return;
+    let entry = null;
+    try {
+      const params = new URLSearchParams();
+      if (currentEntryId != null) params.set("exclude_id", String(currentEntryId));
+      const res = await fetch("/api/mote/messages/random?" + params.toString(), {
+        cache: "no-store",
+      });
+      if (res.ok) entry = await res.json();
+    } catch (_) {
+      /* fall back to local recent history */
+    }
+    if (token !== typeToken) return;
+    if (!entry) {
+      const pool = history.filter((item) => item && item.id !== currentEntryId);
+      if (pool.length) {
+        entry = pool[Math.floor(Math.random() * pool.length)];
+      } else if (history.length) {
+        entry = history[0];
+      }
+    }
+    if (entry) {
+      playEntry(entry);
+    } else {
+      showPlaceholder("…");
+    }
   }
 
   function showPlaceholder(text) {
@@ -185,6 +238,7 @@
     const state = payload.state || {};
     history = Array.isArray(state.history) ? state.history : [];
     const sleeping = Boolean(payload.sleeping);
+    updateWeather(payload);
 
     if (sleepingState === null || sleeping !== sleepingState) {
       sleepingState = sleeping;
@@ -197,7 +251,6 @@
         els.wonderLine.classList.add("hidden");
       } else {
         latestTs = 0;
-        currentIndex = 0;
       }
     }
 
@@ -206,12 +259,96 @@
     const latest = history[0];
     if (latest && Number(latest.ts) > latestTs) {
       latestTs = Number(latest.ts);
-      currentIndex = 0;
       playEntry(latest);
     } else if (!latest) {
       showPlaceholder(state.generating ? "…" : payload.ready ? "…" : "waking…");
     } else if (!typeTimer && !holdTimer && !typing) {
-      playEntry(history[currentIndex] || latest);
+      playEntry(latest);
+    }
+  }
+
+  // ---- weather corner -------------------------------------------------
+
+  function weatherIconSvg(shortForecast) {
+    const f = String(shortForecast || "").toLowerCase();
+    const base =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    if (f.includes("thunder") || f.includes("storm") || f.includes("lightning")) {
+      return (
+        base +
+        '<path d="M7 15h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 8.2 3.5 3.5 0 0 0 7 15z"/>' +
+        '<path d="M12 12.5l-1.2 3h2.4l-1.2 3"/></svg>'
+      );
+    }
+    if (f.includes("snow") || f.includes("flurr") || f.includes("sleet") || f.includes("ice")) {
+      return (
+        base +
+        '<path d="M7 14h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 7.2 3.5 3.5 0 0 0 7 14z"/>' +
+        '<path d="M9 17.5v2M12 17.5v2M15 17.5v2"/></svg>'
+      );
+    }
+    if (f.includes("rain") || f.includes("shower") || f.includes("drizzle")) {
+      return (
+        base +
+        '<path d="M7 14h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 7.2 3.5 3.5 0 0 0 7 14z"/>' +
+        '<path d="M9 17l-.7 2M13 17l-.7 2M17 17l-.7 2"/></svg>'
+      );
+    }
+    if (f.includes("fog") || f.includes("mist") || f.includes("haze")) {
+      return base + '<path d="M4 9h13M7 13h13M4 17h12"/></svg>';
+    }
+    if (f.includes("wind") || f.includes("breez")) {
+      return (
+        base +
+        '<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h16M3 16h9a2.5 2.5 0 1 1-2.5 2.5"/></svg>'
+      );
+    }
+    if (f.includes("partly") || f.includes("mostly sunny") || f.includes("mostly clear")) {
+      return (
+        base +
+        '<circle cx="9" cy="9" r="3.2"/>' +
+        '<path d="M9 2.5v1.5M9 14v1.5M2.5 9H4M14 9h1.5M4.4 4.4l1 1M12.6 12.6l1 1M13.6 4.4l-1 1M5.4 12.6l-1 1"/>' +
+        '<path d="M12 18h6a3 3 0 0 0 .4-5.95A4.5 4.5 0 0 0 9.9 11 2.8 2.8 0 0 0 12 18z" fill="rgba(15,20,28,0.85)"/></svg>'
+      );
+    }
+    if (f.includes("cloud") || f.includes("overcast")) {
+      return (
+        base +
+        '<path d="M7 16h9a4 4 0 0 0 .6-7.95A6 6 0 0 0 5.3 9.2 3.5 3.5 0 0 0 7 16z"/></svg>'
+      );
+    }
+    return (
+      base +
+      '<circle cx="12" cy="12" r="4"/>' +
+      '<path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></svg>'
+    );
+  }
+
+  function updateWeather(payload) {
+    const config = (payload && payload.config) || {};
+    const weather = payload && payload.weather;
+    if (!config.weather_enabled || !weather || weather.temperature == null) {
+      els.weather.classList.add("hidden");
+      return;
+    }
+    els.weather.classList.remove("hidden");
+    els.weatherIcon.innerHTML = weatherIconSvg(weather.short_forecast || "");
+    const unit = weather.temperature_unit || "F";
+    els.weatherText.textContent = `${weather.temperature}°${unit} · ${weather.short_forecast || ""}`;
+    const alerts = Array.isArray(weather.alerts)
+      ? weather.alerts.filter((x) => typeof x === "string" && x.trim())
+      : [];
+    els.weatherAlerts.textContent = "";
+    if (alerts.length) {
+      for (const alert of alerts.slice(0, 2)) {
+        const line = document.createElement("div");
+        line.textContent = `⚠ ${alert}`;
+        els.weatherAlerts.appendChild(line);
+      }
+      els.weatherAlerts.classList.remove("hidden");
+    } else {
+      els.weatherAlerts.classList.add("hidden");
     }
   }
 
@@ -234,6 +371,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const payload = await res.json();
       syncFromPayload(payload);
+      updateWeather(payload);
       updateSettingsMeta(payload);
     } catch (_err) {
       if (!history.length) showPlaceholder("…");
@@ -318,6 +456,23 @@
           : `${Number(config.screensaver_minutes) || 10} min idle`
       }`,
     ];
+    if (config.device_screen_enabled === false) lines.push('3.5" screen: ignored');
+    const storage = payload.storage || {};
+    if (storage.count != null) {
+      const usedGb = (Number(storage.bytes) || 0) / 1024 ** 3;
+      const limitGb = (Number(storage.limit_bytes) || 0) / 1024 ** 3;
+      lines.push(
+        `Library: ${storage.count} messages · ${usedGb.toFixed(3)} / ${limitGb.toFixed(1)} GB`
+      );
+    }
+    const weather = payload.weather;
+    if (config.weather_enabled && weather && weather.temperature != null) {
+      lines.push(
+        `Weather: ${weather.temperature}°${weather.temperature_unit || "F"}, ${weather.short_forecast || ""}${
+          weather.stale ? " (stale)" : ""
+        }`
+      );
+    }
     if (state.last_error) lines.push(`Last error: ${state.last_error}`);
     els.settingsMeta.textContent = lines.join("\n");
   }
@@ -334,6 +489,24 @@
     els.cfgSleepEnd.value = config.sleep_end || "10:00";
     els.cfgScreensaverEnabled.checked = config.screensaver_enabled !== false;
     els.cfgScreensaverMinutes.value = String(Number(config.screensaver_minutes) || 10);
+    els.cfgDeviceScreen.checked = config.device_screen_enabled !== false;
+    els.cfgWeatherEnabled.checked = config.weather_enabled !== false;
+    els.cfgWeatherLat.value = config.weather_lat || "";
+    els.cfgWeatherLon.value = config.weather_lon || "";
+    els.cfgWeatherRefresh.value = String(Number(config.weather_refresh_minutes) || 30);
+    els.cfgWikiEnabled.checked = config.wiki_enabled !== false;
+    els.cfgWikiPercent.value = String(
+      config.wiki_percent != null ? Number(config.wiki_percent) : 10
+    );
+    els.cfgQuotesEnabled.checked = config.quotes_enabled !== false;
+    els.cfgQuotesPercent.value = String(
+      config.quotes_percent != null ? Number(config.quotes_percent) : 10
+    );
+    els.cfgNwsFeedEnabled.checked = config.nws_feed_enabled !== false;
+    els.cfgNwsFeedPercent.value = String(
+      config.nws_feed_percent != null ? Number(config.nws_feed_percent) : 5
+    );
+    els.cfgStorageGb.value = String(Number(config.message_storage_gb) || 50);
     const interval = Number(config.interval_seconds) || 90;
     ensureIntervalOption(interval);
     els.cfgInterval.value = String(interval);
@@ -352,6 +525,18 @@
         sleep_end: els.cfgSleepEnd.value || "10:00",
         screensaver_enabled: els.cfgScreensaverEnabled.checked,
         screensaver_minutes: Number(els.cfgScreensaverMinutes.value) || 10,
+        device_screen_enabled: els.cfgDeviceScreen.checked,
+        weather_enabled: els.cfgWeatherEnabled.checked,
+        weather_lat: els.cfgWeatherLat.value.trim(),
+        weather_lon: els.cfgWeatherLon.value.trim(),
+        weather_refresh_minutes: Number(els.cfgWeatherRefresh.value) || 30,
+        wiki_enabled: els.cfgWikiEnabled.checked,
+        wiki_percent: Number(els.cfgWikiPercent.value) || 0,
+        quotes_enabled: els.cfgQuotesEnabled.checked,
+        quotes_percent: Number(els.cfgQuotesPercent.value) || 0,
+        nws_feed_enabled: els.cfgNwsFeedEnabled.checked,
+        nws_feed_percent: Number(els.cfgNwsFeedPercent.value) || 0,
+        message_storage_gb: Number(els.cfgStorageGb.value) || 50,
       };
       const res = await fetch("/api/mote/config", {
         method: "POST",
@@ -366,6 +551,7 @@
       }
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       syncFromPayload(data);
+      updateWeather(data);
       updateSettingsMeta(data);
       toast("Settings saved");
     } catch (err) {
@@ -444,6 +630,18 @@
     return prompt;
   }
 
+  async function logMoteChat(role, content) {
+    try {
+      await fetch("/api/mote/chatlog", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role, content }),
+      });
+    } catch (_) {
+      /* archive logging is best-effort */
+    }
+  }
+
   function openChat() {
     els.chatOverlay.classList.remove("hidden");
     if (!els.chatMessages.children.length) {
@@ -462,6 +660,7 @@
     const systemPrompt = buildChatSystemPrompt();
     addChatMessage("user", text);
     chatMessages.push({ role: "user", content: text });
+    logMoteChat("user", text);
     const replyEl = addChatMessage("assistant", "…");
 
     chatBusy = true;
@@ -538,6 +737,7 @@
       if (!content) content = "(silence)";
       replyEl.textContent = content;
       chatMessages.push({ role: "assistant", content });
+      logMoteChat("assistant", content);
       if (chatMessages.length > 10) {
         chatMessages = chatMessages.slice(-10);
       }
@@ -553,11 +753,105 @@
     }
   }
 
+  // ---- read chat (archive reader) -------------------------------------
+
+  function formatMessageTime(ts) {
+    if (!ts) return "";
+    try {
+      return new Date(Number(ts) * 1000).toLocaleString();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function renderReaderMessage(rec) {
+    const item = document.createElement("div");
+    item.className = `reader-item ${rec.kind === "chat" ? "chat" : "thought"}`;
+    const head = document.createElement("div");
+    head.className = "reader-item-head";
+    const tag = document.createElement("span");
+    tag.className = "reader-item-tag";
+    if (rec.kind === "chat") {
+      tag.textContent = rec.role === "user" ? "You · chat" : "Mote · chat";
+    } else {
+      const source = rec.source && rec.source !== "internal" ? ` · ${rec.source}` : "";
+      tag.textContent = `Mote · thought${source}`;
+    }
+    const time = document.createElement("span");
+    time.textContent = formatMessageTime(rec.ts);
+    head.appendChild(tag);
+    head.appendChild(time);
+    const body = document.createElement("div");
+    body.className = "reader-item-body";
+    body.textContent = rec.kind === "chat" ? String(rec.content || "") : String(rec.thought || "");
+    item.appendChild(head);
+    item.appendChild(body);
+    if (rec.kind !== "chat" && rec.wonder) {
+      const wonder = document.createElement("div");
+      wonder.className = "reader-item-wonder";
+      wonder.textContent = `wondering: ${rec.wonder}`;
+      item.appendChild(wonder);
+    }
+    return item;
+  }
+
+  async function loadReaderPage(beforeId = null) {
+    if (readerLoading) return;
+    readerLoading = true;
+    els.readerOlder.disabled = true;
+    try {
+      const params = new URLSearchParams({ limit: "100" });
+      if (beforeId != null) params.set("before_id", String(beforeId));
+      const res = await fetch("/api/mote/messages?" + params.toString(), {
+        cache: "no-store",
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {
+        data = {};
+      }
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const messages = Array.isArray(data.messages) ? data.messages : [];
+      for (const rec of messages) {
+        els.readerMessages.appendChild(renderReaderMessage(rec));
+        if (rec.id != null) readerOlderId = rec.id;
+      }
+      els.readerOlder.classList.toggle("hidden", !data.has_more);
+      const storage = data.storage || {};
+      const usedGb = (Number(storage.bytes) || 0) / 1024 ** 3;
+      const limitGb = (Number(storage.limit_bytes) || 0) / 1024 ** 3;
+      els.readerMeta.textContent =
+        `${storage.count || 0} messages · ${usedGb.toFixed(3)} / ${limitGb.toFixed(1)} GB` +
+        (messages.length ? "" : " · no messages yet");
+      if (!messages.length && !els.readerMessages.children.length) {
+        const empty = document.createElement("div");
+        empty.className = "chat-msg note";
+        empty.textContent = "No messages saved yet.";
+        els.readerMessages.appendChild(empty);
+      }
+    } catch (err) {
+      toast(`Could not load chat: ${err.message || err}`, true);
+    } finally {
+      readerLoading = false;
+      els.readerOlder.disabled = false;
+    }
+  }
+
+  function openReader() {
+    els.readerOverlay.classList.remove("hidden");
+    els.readerMessages.innerHTML = "";
+    els.readerMeta.textContent = "Loading…";
+    readerOlderId = null;
+    loadReaderPage(null);
+  }
+
   // ---- overlays / fullscreen ------------------------------------------
 
   function closeOverlays() {
     els.chatOverlay.classList.add("hidden");
     els.settingsOverlay.classList.add("hidden");
+    els.readerOverlay.classList.add("hidden");
   }
 
   async function toggleFullscreen() {
@@ -584,7 +878,8 @@
       }
       if (
         !els.chatOverlay.classList.contains("hidden") ||
-        !els.settingsOverlay.classList.contains("hidden")
+        !els.settingsOverlay.classList.contains("hidden") ||
+        !els.readerOverlay.classList.contains("hidden")
       ) {
         return;
       }
@@ -601,7 +896,7 @@
     els.settingsClose.addEventListener("click", () =>
       els.settingsOverlay.classList.add("hidden")
     );
-    for (const overlay of [els.chatOverlay, els.settingsOverlay]) {
+    for (const overlay of [els.chatOverlay, els.settingsOverlay, els.readerOverlay]) {
       overlay.addEventListener("click", (event) => {
         if (event.target === overlay) overlay.classList.add("hidden");
       });
@@ -610,6 +905,13 @@
     els.chatForm.addEventListener("submit", sendChat);
     els.saveSettings.addEventListener("click", saveSettings);
     els.thinkNow.addEventListener("click", thinkNow);
+    els.readChatBtn.addEventListener("click", openReader);
+    els.readerClose.addEventListener("click", () =>
+      els.readerOverlay.classList.add("hidden")
+    );
+    els.readerOlder.addEventListener("click", () => {
+      if (readerOlderId != null) loadReaderPage(readerOlderId);
+    });
 
     document.addEventListener("keydown", (event) => {
       const tag = (event.target && event.target.tagName) || "";
@@ -622,7 +924,8 @@
         (event.key === "f" || event.key === "F") &&
         !typingInInput &&
         els.chatOverlay.classList.contains("hidden") &&
-        els.settingsOverlay.classList.contains("hidden")
+        els.settingsOverlay.classList.contains("hidden") &&
+        els.readerOverlay.classList.contains("hidden")
       ) {
         toggleFullscreen();
       }

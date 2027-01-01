@@ -94,6 +94,38 @@ Desktop icon fix:
   remains on SPI-1; no popup; `mote --close-hdmi` returns to desktop.
 - Installer updated to configure quick_exec in pcmanfm.conf and libfm.conf.
 
+## Day 3 — Phase 3 (weather, feeds, archive, random replay, HAT optional)
+
+- Message archive: segmented JSONL under `data/messages/`, fsync per message,
+  auto-prune oldest segments above `message_storage_gb` (default 50 GB).
+  Existing 12 state-history thoughts were migrated once; archive was cleared
+  during development after a Qwen repetition-loop test.
+- Random replay: `/api/mote/messages/random?exclude_id=`; frontend plays random
+  archived thoughts between new thoughts (falls back to local recent history).
+- READ chat: settings button opens overlay reader using `/api/mote/messages`
+  pagination (newest first, Load older). Mote Talk turns log via
+  `POST /api/mote/chatlog` and appear in reader too.
+- Weather: NWS points/hourly/alerts via `app/feeds.py`, cached in
+  `data/mote_weather.json`; bottom-left SVG icon + temp/conditions; NWS alerts
+  red; refresh default 30 min; weather/alerts included in thought prompt.
+  Tested with sample coords (Linn KS 33F Areas Of Fog); config coords left blank
+  for user to enter their own lat/lon in settings.
+- Feeds: Wiki (REST random summary + Action API fallback), Quotes (ZenQuotes),
+  NWS feed (from weather cache). Per-source toggle + percent chance per thought
+  (defaults Wiki 10%, Quotes 10%, NWS 5%); jokes omitted. Tested live
+  wiki-sourced thought generation and quote fetch.
+- Prompt fix: removed recent-thoughts block (caused Qwen echo/degenerate loops);
+  parser now accepts `MIND:` as `THOUGHT:` alias; thought cadence ~30s gen at 4
+  threads + 90s pause (~2 min).
+- HAT optional: `scripts/hat.sh` -> `/usr/local/bin/pi4agent-hat on|off|status`
+  edits `/boot/firmware/config.txt` marker block (reboot needed); Mote setting
+  `device_screen_enabled` + launcher/autostart config check ignore 3.5" without
+  reboot. Tested off/on edits and autostart skip when disabled.
+- Settings UI added weather/feeds/storage/device screen/read chat; screenshot
+  verified settings panel and weather corner on SPI. Service active,
+  throttled=0x0.
+- User action: enter latitude/longitude in Mote settings to activate weather.
+
 ---
 
 # Resume Notes — morning session

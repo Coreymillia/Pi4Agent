@@ -29,7 +29,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 try:
     from mote import MoteEngine
@@ -486,6 +486,48 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, mote.get_payload())
             return
+        if path == "/api/mote/messages":
+            mote = self.manager.mote
+            if mote is None:
+                self._send_json(503, {"error": "Mote is not available"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            before_id = None
+            if qs.get("before_id"):
+                try:
+                    before_id = int(qs["before_id"][0])
+                except ValueError:
+                    before_id = None
+            try:
+                limit = int(qs.get("limit", ["100"])[0])
+            except ValueError:
+                limit = 100
+            kind = qs.get("kind", [None])[0]
+            if kind not in ("thought", "chat"):
+                kind = None
+            self._send_json(
+                200,
+                mote.get_messages(before_id=before_id, limit=limit, kind=kind),
+            )
+            return
+        if path == "/api/mote/messages/random":
+            mote = self.manager.mote
+            if mote is None:
+                self._send_json(503, {"error": "Mote is not available"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            exclude_id = None
+            if qs.get("exclude_id"):
+                try:
+                    exclude_id = int(qs["exclude_id"][0])
+                except ValueError:
+                    exclude_id = None
+            record = mote.random_thought(exclude_id=exclude_id)
+            if record is None:
+                self._send_json(404, {"error": "no archived thoughts"})
+                return
+            self._send_json(200, record)
+            return
 
         self._serve_static(path)
 
@@ -548,6 +590,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_mote_config()
         elif path == "/api/mote/think":
             self._handle_mote_think()
+        elif path == "/api/mote/chatlog":
+            self._handle_mote_chatlog()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -600,6 +644,34 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": str(exc)})
             return
         self._send_json(200, payload)
+
+    def _handle_mote_chatlog(self) -> None:
+        mote = self.manager.mote
+        if mote is None:
+            self._send_json(503, {"error": "Mote is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        role = body.get("role")
+        content = body.get("content")
+        if role not in ("user", "assistant"):
+            self._send_json(400, {"error": "role must be user or assistant"})
+            return
+        if not isinstance(content, str) or not content.strip():
+            self._send_json(400, {"error": "content must be non-empty text"})
+            return
+        content = content.strip()
+        if len(content) > 4000:
+            content = content[:4000]
+        try:
+            message_id = mote.append_chat_message(role, content)
+        except Exception as exc:
+            self._send_json(500, {"error": str(exc)})
+            return
+        self._send_json(200, {"ok": True, "id": message_id})
 
     def _handle_mote_think(self) -> None:
         mote = self.manager.mote

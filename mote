@@ -201,7 +201,19 @@ fi
 # output so Chromium opens there (SPI-1 for main Mote, HDMI for screensaver).
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] \
    && command -v wlrctl >/dev/null 2>&1 && command -v wlr-randr >/dev/null 2>&1; then
-  if [ "$TARGET_HDMI" -eq 1 ] || [ "$PROFILE_NAME" = "screensaver" ]; then
+  DEVICE_SCREEN_ENABLED=1
+  CONFIG_FILE="$ROOT/data/mote_config.json"
+  if [ -f "$CONFIG_FILE" ]; then
+    DEVICE_SCREEN_ENABLED=$(python3 -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+    print(0 if d.get("device_screen_enabled") is False else 1)
+except Exception:
+    print(1)
+' "$CONFIG_FILE" 2>/dev/null || echo 1)
+  fi
+  if [ "$TARGET_HDMI" -eq 1 ] || [ "$PROFILE_NAME" = "screensaver" ] || [ "$DEVICE_SCREEN_ENABLED" = "0" ]; then
     MOTE_TARGET="hdmi"
   else
     MOTE_TARGET="device"

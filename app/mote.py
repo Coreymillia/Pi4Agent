@@ -20,6 +20,27 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from feeds import (
+        WeatherService,
+        fetch_quote,
+        fetch_wiki,
+        parse_coords,
+        quote_prompt_block,
+        wiki_prompt_block,
+    )
+    from message_store import MessageStore
+except ImportError:  # when imported as app.mote
+    from .feeds import (
+        WeatherService,
+        fetch_quote,
+        fetch_wiki,
+        parse_coords,
+        quote_prompt_block,
+        wiki_prompt_block,
+    )
+    from .message_store import MessageStore
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 CATEGORIES = ["existential", "curiosity", "humor", "suspicion", "observation"]
@@ -85,6 +106,7 @@ MAX_THOUGHT_CHARS = 360
 MAX_WONDER_CHARS = 90
 MAX_WONDERS = 3
 WONDER_TTL_THOUGHTS = 10
+MAX_CONTENT_SEEN = 50
 
 DEFAULT_CONFIG = {
     "enabled": True,
@@ -94,6 +116,18 @@ DEFAULT_CONFIG = {
     "sleep_end": "10:00",
     "screensaver_enabled": True,
     "screensaver_minutes": 10,
+    "device_screen_enabled": True,
+    "message_storage_gb": 50.0,
+    "weather_enabled": True,
+    "weather_lat": "",
+    "weather_lon": "",
+    "weather_refresh_minutes": 30,
+    "wiki_enabled": True,
+    "wiki_percent": 10,
+    "quotes_enabled": True,
+    "quotes_percent": 10,
+    "nws_feed_enabled": True,
+    "nws_feed_percent": 5,
 }
 
 DEFAULT_STATE = {
@@ -203,6 +237,8 @@ def parse_thought_reply(content: str, category: str) -> dict:
     upper = _upper_copy(original)
 
     thought = _extract_field(original, upper, "THOUGHT:", "MOOD:", "WONDER:")
+    if not thought:
+        thought = _extract_field(original, upper, "MIND:", "MOOD:", "WONDER:")
     mood = _extract_field(original, upper, "MOOD:", "THOUGHT:", "WONDER:")
     wonder = _extract_field(original, upper, "WONDER:", "THOUGHT:", "MOOD:")
 
@@ -291,6 +327,48 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         updated["enabled"] = bool(patch["enabled"])
     if "sleep_enabled" in patch:
         updated["sleep_enabled"] = bool(patch["sleep_enabled"])
+    for key in (
+        "device_screen_enabled",
+        "weather_enabled",
+        "wiki_enabled",
+        "quotes_enabled",
+        "nws_feed_enabled",
+    ):
+        if key in patch:
+            updated[key] = bool(patch[key])
+    for key, low, high in (
+        ("weather_refresh_minutes", 5, 1440),
+        ("wiki_percent", 0, 100),
+        ("quotes_percent", 0, 100),
+        ("nws_feed_percent", 0, 100),
+    ):
+        if key in patch:
+            try:
+                value = int(patch[key])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{key} must be an integer") from exc
+            updated[key] = max(low, min(value, high))
+    if "message_storage_gb" in patch:
+        try:
+            gb = float(patch["message_storage_gb"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("message_storage_gb must be a number") from exc
+        updated["message_storage_gb"] = round(max(0.1, min(gb, 2000.0)), 2)
+    for key in ("weather_lat", "weather_lon"):
+        if key in patch:
+            raw = str(patch[key] if patch[key] is not None else "").strip()
+            if raw:
+                try:
+                    value = float(raw)
+                except ValueError as exc:
+                    raise ValueError(f"{key} must be a number") from exc
+                if key == "weather_lat" and not (-90.0 <= value <= 90.0):
+                    raise ValueError("weather_lat must be between -90 and 90")
+                if key == "weather_lon" and not (-180.0 <= value <= 180.0):
+                    raise ValueError("weather_lon must be between -180 and 180")
+                updated[key] = raw
+            else:
+                updated[key] = ""
     if "screensaver_enabled" in patch:
         updated["screensaver_enabled"] = bool(patch["screensaver_enabled"])
     if "screensaver_minutes" in patch:
@@ -387,22 +465,21 @@ def build_thought_prompt(
         "",
         "Right now: " + "; ".join(context_bits) + ".",
     ]
-    recent = state.get("recent_thoughts") or []
-    if recent:
-        lines.append(
-            "Your recent thoughts (context only; write something new): "
-            + " | ".join(recent[:2])
-        )
     wonders = active_wonders(state)
     if wonders:
         lines.append("Old wonderings (let fade, optional): " + " | ".join(wonders[:2]))
     if content_block:
-        lines.append("Source item: " + content_block)
-    lines.append(
-        "Write a new thought in that exact three-line format, in your own words, about "
-        f"something concrete (suggestion: {spark}; lean toward: {category} - "
-        f"{CATEGORY_GUIDES[category]})."
-    )
+        lines.append("Source item for this thought: " + content_block)
+        lines.append(
+            "Write a new thought in that exact three-line format, in your own words, "
+            f"making the source item above the main subject (lean toward: {category})."
+        )
+    else:
+        lines.append(
+            "Write a new thought in that exact three-line format, in your own words, about "
+            f"something concrete (suggestion: {spark}; lean toward: {category} - "
+            f"{CATEGORY_GUIDES[category]})."
+        )
     return "\n".join(lines)
 
 def _load_json(path: Path, default: dict) -> dict:
@@ -461,6 +538,25 @@ class MoteEngine:
         self.config = _load_json(self.config_path, DEFAULT_CONFIG)
         self.state = _load_json(self.state_path, DEFAULT_STATE)
         self._sanitize_state()
+
+        self._weather_wake = threading.Event()
+        self._weather_thread: threading.Thread | None = None
+        self._last_weather_error = ""
+        self.weather = WeatherService(self.state_dir)
+        self.content_cache_path = self.state_dir / "mote_content.json"
+        self.content_cache = _load_json(
+            self.content_cache_path, {"seen_wiki": [], "seen_quotes": []}
+        )
+        self.content_cache["seen_wiki"] = [
+            str(x) for x in (self.content_cache.get("seen_wiki") or [])
+        ][:MAX_CONTENT_SEEN]
+        self.content_cache["seen_quotes"] = [
+            str(x) for x in (self.content_cache.get("seen_quotes") or [])
+        ][:MAX_CONTENT_SEEN]
+        self.messages = MessageStore(
+            self.state_dir / "messages", self._storage_limit_bytes()
+        )
+        self._migrate_history_to_archive()
         self._startup()
 
         log(f"mote: state dir {self.state_dir}")
@@ -515,6 +611,145 @@ class MoteEngine:
         except OSError as exc:
             log(f"mote: failed to save config: {exc}")
 
+    def _storage_limit_bytes(self) -> int:
+        try:
+            gb = float(self.config.get("message_storage_gb", 50.0))
+        except (TypeError, ValueError):
+            gb = 50.0
+        return max(1024 * 1024, int(gb * 1024**3))
+
+    def _save_content_cache(self) -> None:
+        try:
+            _atomic_write_json(self.content_cache_path, self.content_cache)
+        except OSError:
+            pass
+
+    def _remember_content_seen(self, key: str, item_id: str) -> None:
+        with self._lock:
+            current = [x for x in (self.content_cache.get(key) or []) if x != item_id]
+            current.insert(0, item_id)
+            self.content_cache[key] = current[:MAX_CONTENT_SEEN]
+            self._save_content_cache()
+
+    def _migrate_history_to_archive(self) -> None:
+        with self._lock:
+            history = [x for x in (self.state.get("history") or []) if isinstance(x, dict)]
+        if self.messages.total_count > 0 or not history:
+            return
+        migrated = 0
+        for entry in reversed(history):
+            thought = str(entry.get("thought") or "").strip()
+            if not thought:
+                continue
+            self.messages.append(
+                {
+                    "kind": "thought",
+                    "ts": int(entry.get("ts") or 0),
+                    "mood": str(entry.get("mood") or "unsettled"),
+                    "thought": thought,
+                    "wonder": str(entry.get("wonder") or ""),
+                    "source": "legacy",
+                }
+            )
+            migrated += 1
+        if migrated:
+            log(f"mote: migrated {migrated} existing thoughts into message archive")
+
+    def _pick_content_block(self, config: dict, now: float) -> tuple[str, str]:
+        sources: list[tuple[str, float]] = []
+        for source, enabled_key, percent_key in (
+            ("wiki", "wiki_enabled", "wiki_percent"),
+            ("quotes", "quotes_enabled", "quotes_percent"),
+            ("nws", "nws_feed_enabled", "nws_feed_percent"),
+        ):
+            if not config.get(enabled_key, True):
+                continue
+            try:
+                percent = float(config.get(percent_key, 0))
+            except (TypeError, ValueError):
+                percent = 0.0
+            if percent > 0:
+                sources.append((source, percent))
+        if not sources:
+            return "internal", ""
+
+        total = sum(percent for _, percent in sources)
+        roll = random.random() * max(100.0, total)
+        chosen = None
+        acc = 0.0
+        for source, percent in sources:
+            acc += percent
+            if roll < acc:
+                chosen = source
+                break
+        if chosen is None:
+            return "internal", ""
+
+        if chosen == "wiki":
+            with self._lock:
+                seen = set(self.content_cache.get("seen_wiki") or [])
+            item = fetch_wiki(seen)
+            if not item:
+                log("mote: wiki fetch failed; using internal thought")
+                return "internal", ""
+            self._remember_content_seen("seen_wiki", item["item_id"])
+            return "wiki", wiki_prompt_block(item)
+
+        if chosen == "quotes":
+            with self._lock:
+                seen = set(self.content_cache.get("seen_quotes") or [])
+            item = fetch_quote(seen)
+            if not item:
+                log("mote: quote fetch failed; using internal thought")
+                return "internal", ""
+            self._remember_content_seen("seen_quotes", item["item_id"])
+            return "quotes", quote_prompt_block(item)
+
+        if chosen == "nws":
+            block = self.weather.content_block(config)
+            if not block:
+                log("mote: NWS content unavailable; using internal thought")
+                return "internal", ""
+            return "nws", block
+
+        return "internal", ""
+
+    def _weather_loop(self) -> None:
+        while not self._stop.is_set():
+            with self._lock:
+                config = dict(self.config)
+            try:
+                if config.get("weather_enabled", True):
+                    lat, _lon = parse_coords(config)
+                    if lat is not None:
+                        self.weather.ensure(config)
+                self._last_weather_error = ""
+            except Exception as exc:
+                message = str(exc)
+                if message != self._last_weather_error:
+                    log(f"mote: weather fetch failed: {message}")
+                    self._last_weather_error = message
+            if self._weather_wake.wait(20.0):
+                self._weather_wake.clear()
+
+    def get_messages(
+        self, before_id: int | None = None, limit: int = 100, kind: str | None = None
+    ) -> dict:
+        return self.messages.get_messages(before_id=before_id, limit=limit, kind=kind)
+
+    def random_thought(self, exclude_id: int | None = None) -> dict | None:
+        return self.messages.random_thought(exclude_id=exclude_id)
+
+    def append_chat_message(self, role: str, content: str) -> int:
+        return self.messages.append(
+            {
+                "kind": "chat",
+                "ts": int(time.time()),
+                "role": role,
+                "content": content,
+            }
+        )
+
     # ---- public API ----------------------------------------------------
 
     def start(self) -> None:
@@ -523,13 +758,22 @@ class MoteEngine:
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="mote-loop", daemon=True)
         self._thread.start()
+        if self._weather_thread is None or not self._weather_thread.is_alive():
+            self._weather_thread = threading.Thread(
+                target=self._weather_loop, name="mote-weather", daemon=True
+            )
+            self._weather_thread.start()
 
     def stop(self) -> None:
         self._stop.set()
         self._wake.set()
+        self._weather_wake.set()
         thread = self._thread
         if thread is not None:
             thread.join(timeout=3.0)
+        weather_thread = self._weather_thread
+        if weather_thread is not None:
+            weather_thread.join(timeout=2.0)
 
     def get_payload(self) -> dict:
         manager_status = self.manager.status()
@@ -537,6 +781,8 @@ class MoteEngine:
             state = copy.deepcopy(self.state)
             config = dict(self.config)
             generating = self._generating
+        weather = self.weather.snapshot(config)
+        storage = self.messages.stats()
         return {
             "now": int(time.time()),
             "local_time": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -547,6 +793,8 @@ class MoteEngine:
             "model": manager_status.get("active_model"),
             "ready": bool(manager_status.get("ready")),
             "server_error": manager_status.get("error"),
+            "weather": weather,
+            "storage": storage,
         }
 
     def touch(self, count: int = 1) -> dict:
@@ -562,7 +810,9 @@ class MoteEngine:
         with self._lock:
             self.config = normalize_config_patch(patch, self.config)
             self._save_config_locked()
+        self.messages.set_max_bytes(self._storage_limit_bytes())
         self._wake.set()
+        self._weather_wake.set()
         return self.get_payload()
 
     def trigger_now(self) -> tuple[bool, str]:
@@ -630,6 +880,7 @@ class MoteEngine:
     def _generate_thought_locked(self) -> bool:
         with self._lock:
             snapshot = copy.deepcopy(self.state)
+            config = dict(self.config)
             first_of_boot = self._first_of_boot
             last_category = snapshot.get("last_category", "")
 
@@ -639,7 +890,20 @@ class MoteEngine:
         spark = random.choice(spark_choices)
         now = time.time()
 
-        prompt = build_thought_prompt(snapshot, category, spark, first_of_boot, now)
+        source, content_block = self._pick_content_block(config, now)
+        weather_line = ""
+        if source != "nws" and config.get("weather_enabled", True):
+            weather_line = self.weather.prompt_line(config)
+
+        prompt = build_thought_prompt(
+            snapshot,
+            category,
+            spark,
+            first_of_boot,
+            now,
+            weather_line=weather_line,
+            content_block=content_block,
+        )
 
         manager_status = self.manager.status()
         active_model = manager_status.get("active_model") or "local"
@@ -703,11 +967,23 @@ class MoteEngine:
                     )
                 state["wonders"] = wonders[:MAX_WONDERS]
 
+            message_id = self.messages.append(
+                {
+                    "kind": "thought",
+                    "ts": int(now),
+                    "mood": parsed["mood"],
+                    "thought": parsed["thought"],
+                    "wonder": parsed["wonder"],
+                    "source": source,
+                }
+            )
             entry = {
+                "id": message_id,
                 "ts": int(now),
                 "mood": parsed["mood"],
                 "thought": parsed["thought"],
                 "wonder": parsed["wonder"],
+                "source": source,
             }
             history = [entry] + list(state.get("history", []))
             state["history"] = history[:MAX_HISTORY]
@@ -724,7 +1000,7 @@ class MoteEngine:
 
         total = state["total_thoughts"]
         log(
-            f"mote: thought #{total} in {elapsed:.1f}s [{parsed['mood']}] "
+            f"mote: thought #{total} in {elapsed:.1f}s [{parsed['mood']}] ({source}) "
             f"{parsed['thought'][:120]}"
             + (f" (wonder: {parsed['wonder'][:60]})" if parsed["wonder"] else "")
         )

@@ -18,14 +18,18 @@ chmod +x \
   "$ROOT/scripts/mote-autostart.sh" \
   "$ROOT/scripts/mote-screensaver.py" \
   "$ROOT/scripts/mote-screensaver-resume.sh" \
+  "$ROOT/scripts/hat.sh" \
   "$ROOT/scripts/install-launchers.sh"
 
 # `mote` command in PATH (login shells include ~/.local/bin).
 ln -sf "$ROOT/mote" "$HOME_DIR/.local/bin/mote"
+ln -sf "$ROOT/scripts/hat.sh" "$HOME_DIR/.local/bin/pi4agent-hat"
 if [ -w /usr/local/bin ]; then
   ln -sf "$ROOT/mote" /usr/local/bin/mote
+  ln -sf "$ROOT/scripts/hat.sh" /usr/local/bin/pi4agent-hat
 elif sudo -n true 2>/dev/null; then
   sudo -n ln -sf "$ROOT/mote" /usr/local/bin/mote
+  sudo -n ln -sf "$ROOT/scripts/hat.sh" /usr/local/bin/pi4agent-hat
 fi
 
 # Desktop entries (app menu + desktop icon).

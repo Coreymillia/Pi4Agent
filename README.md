@@ -55,31 +55,43 @@ model instead of Groq:
 - Open `http://<pi-ip>:8000/mote` (or click **Mote** in the chat header).
 - A small presence thinks privately on a loop (`MOOD / THOUGHT / WONDER`), keeps
   mood, recent thoughts, wonderings, thought count, birth/boot time and pending
-  touches in `data/mote_state.json`, and replays its last 12 thoughts while
-  waiting for the next one.
+  touches in `data/mote_state.json`. New thoughts arrive roughly every 2 minutes
+  (default 90s pause after a ~30s thought).
+- **Message library:** every thought and Mote chat turn is saved to segmented
+  JSONL files under `data/messages/`. Default storage limit is **50 GB**
+  (configurable in settings); oldest segments are auto-deleted above the limit.
+- **Random playback:** between new thoughts, Mote plays a random archived
+  thought from the past (avoiding the current one) instead of cycling only the
+  last 12.
+- **Read chat:** settings → **Read chat** opens a scrollable reader over the
+  whole archive, newest first, with a **Load older** button.
+- **Weather (NWS):** set latitude/longitude in settings; a visual weather icon
+  + temperature/conditions shows bottom-left, active NWS alerts show in red,
+  and weather/alerts are included in the thought prompt. Refresh defaults to
+  30 minutes. US locations only.
+- **Feed mix:** Wiki, Quotes, and NWS feed can each be toggled on/off with a
+  per-source chance-per-thought percentage. Jokes are intentionally omitted.
 - **Tap/click the glass** to count touches; the next thought can notice them.
 - **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black
   screen. Defaults are **01:00–10:00 (MST)**, enabled by default; both the toggle
   and times are editable in settings. Touches still count while sleeping.
 - **Talk** opens a detached in-character chat overlay using the existing
-  `/api/chat` endpoint and model switcher.
+  `/api/chat` endpoint and model switcher; Talk turns are archived too.
 - **⛶** or `F` toggles fullscreen; `Esc` closes overlays. Designed to fit the
   3.5" 480×320 touch screen as well as HDMI.
-- Uses whichever model is currently active (Qwen 0.5B default). Thought
-temperature/token budget are tuned for the Pi (`max_tokens=180`).
+- **3.5" screen ignore:** settings → Display → **Use 3.5" screen** disables the
+  3.5" Mote without rebooting (useful if the HAT is disconnected).
+- Uses whichever model is currently active (Qwen 0.5B default). Prompt
+  temperature/token budget are tuned for the Pi (`max_tokens=100`).
 
-Mote settings live in `data/mote_config.json` (`enabled`, `interval_seconds`,
-`sleep_enabled`, `sleep_start`, `sleep_end`). API:
-`GET /api/mote/state`, `POST /api/mote/touch`, `POST /api/mote/config`,
-`POST /api/mote/think`. Set `PI4AGENT_MOTE=0` to disable the background loop,
-or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
+Mote settings live in `data/mote_config.json` (enabled, interval, sleep,
+interval/screensaver, device_screen_enabled, message_storage_gb, weather_*,
+wiki_*, quotes_*, nws_feed_*). Set `PI4AGENT_MOTE=0` to disable the background
+loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for
-Qwen 0.5B on the Pi 4 (~255 prompt tokens, 100 max output tokens). At 2 CPU
-threads a thought takes about 70s; at 4 threads it is roughly half that.
-
-Weather/wiki content feeds are stubbed as prompt hooks in `app/mote.py` and
-planned next.
+Qwen 0.5B on the Pi 4 (~1000 chars, 100 max output tokens). At 4 CPU threads a
+thought takes about 30s; the default 90s pause gives the ~2 minute cadence.
 
 ### 3.5" SPI touchscreen (ILI9486 + XPT2046)
 
@@ -99,6 +111,19 @@ What this gives on boot:
 - Touch input device **`ADS7846 Touchscreen`** (`/dev/input/event*`).
 - Original `config.txt` backups were left at `/boot/firmware/config.txt.pi4agent-pre-hat`
   and `~/config.txt.pi4agent-pre-hat`.
+
+The HAT is optional. `scripts/hat.sh` (installed as `pi4agent-hat`) toggles the
+overlay lines in `/boot/firmware/config.txt`:
+
+```bash
+sudo pi4agent-hat status
+sudo pi4agent-hat off    # reboot -> HDMI-only setup
+sudo pi4agent-hat on     # reboot -> re-enable 3.5" display
+```
+
+Without the overlay/boot config, autostart skips the 3.5" screen and the launcher
+falls back to HDMI automatically. The Mote setting **Use 3.5" screen** can also
+ignore a present `SPI-1` output without rebooting.
 
 Mote placement on this two-display setup:
 - `labwc` uses `<placement><policy>cursor</policy></placement>`.
@@ -192,10 +217,13 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/status` | Engine state, active model, load time, log-derived error |
 | `POST` | `/api/models/select` | `{"id": "qwen-0.5b"}` — load a model |
 | `POST` | `/api/chat` | `{"messages": [...], "stream": true, ...}` — proxy to llama-server |
-| `GET` | `/api/mote/state` | Mote state, config, sleeping/ready flags, history |
+| `GET` | `/api/mote/state` | Mote state, config, weather, archive stats |
 | `POST` | `/api/mote/touch` | Count a touch on the glass |
-| `POST` | `/api/mote/config` | Update Mote interval / pause / sleep schedule |
+| `POST` | `/api/mote/config` | Update Mote settings (sleep, weather, feeds, storage, etc.) |
 | `POST` | `/api/mote/think` | Ask Mote to think now (when awake and ready) |
+| `GET` | `/api/mote/messages?before_id=&limit=&kind=` | Paginated message archive (newest first) |
+| `GET` | `/api/mote/messages/random?exclude_id=` | Random archived thought for replay |
+| `POST` | `/api/mote/chatlog` | Append a Mote Talk message (`role`, `content`) to archive |
 
 ## Project layout
 
@@ -206,6 +234,8 @@ Pi4Agent/
 ├── app/
 │   ├── server.py          # stdlib HTTP server + llama-server supervisor
 │   ├── mote.py            # Mote presence engine (prompt, state, loop, sleep)
+│   ├── feeds.py           # NWS weather cache + Wikipedia/quote fetchers
+│   ├── message_store.py   # segmented archive with GB limit/pruning
 │   └── static/            # chat UI + mote.html/mote.css/mote.js
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
@@ -213,7 +243,9 @@ Pi4Agent/
 │   ├── deploy.sh              # rsync/tar deploy from dev machine to Pi
 │   ├── install-launchers.sh   # mote command, desktop icon, hotkey, autostart
 │   ├── mote-autostart.sh      # launch Mote on non-HDMI display at login
-│   └── mote-screensaver.py    # swayidle controller for HDMI Mote screensaver
+│   ├── mote-screensaver.py    # swayidle controller for HDMI Mote screensaver
+│   ├── mote-screensaver-resume.sh
+│   └── hat.sh                 # enable/disable 3.5" SPI overlay
 ├── deploy/
 │   └── pi4agent.service   # optional systemd unit
 └── models.json            # model manifest (single source of truth)
@@ -246,5 +278,6 @@ journalctl -u pi4agent.service -f
   take a while; use the **Stop** button to cancel.
 - Single model loaded at a time; switching takes several seconds to restart the
   engine.
-- Conversation history is in the browser only (not persisted server-side).
+- Main chat page (`/`) history is still browser-only; Mote thoughts and Mote
+  Talk overlay messages are archived on the Pi.
 - No authentication yet.

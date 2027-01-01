@@ -64,8 +64,45 @@ html, body {
   justify-content: center;
   gap: clamp(8px, 3.5vh, 34px);
   padding: clamp(12px, 4vmin, 48px);
+  padding-bottom: clamp(34px, 10vh, 64px);
   transition: opacity 1.4s ease, visibility 1.4s;
 }
+
+.weather {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  max-width: 72vw;
+  color: rgba(195, 206, 220, 0.8);
+  font-size: clamp(10px, min(2.2vw, 3vh), 13px);
+  line-height: 1.25;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  transition: opacity 1.2s ease, visibility 1.2s;
+}
+.weather-icon {
+  display: inline-flex;
+  width: 1.65em;
+  height: 1.65em;
+  color: #e8c26a;
+  flex: 0 0 auto;
+}
+.weather-icon svg { width: 100%; height: 100%; display: block; }
+.weather-text { white-space: nowrap; }
+.weather-alerts {
+  flex: 0 0 100%;
+  color: #ff6b6b;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.stage.sleeping .weather { opacity: 0; visibility: hidden; }
 
 .mote-wrap {
   position: relative;
@@ -409,7 +446,8 @@ html, body {
 }
 .row select,
 .row input[type="time"],
-.row input[type="number"] {
+.row input[type="number"],
+.row input[type="text"] {
   padding: 7px 9px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -419,13 +457,89 @@ html, body {
   font-size: 13px;
 }
 .row input[type="number"] {
-  width: 76px;
+  width: 66px;
   text-align: right;
 }
-.row > input[type="number"] + * {
+.row input[type="text"] {
+  width: 100%;
+}
+.inline-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--muted);
   font-size: 12px;
-  margin-left: -6px;
+  white-space: nowrap;
+}
+.section-title {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: #b9c5d4;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+#read-chat-btn { width: 100%; }
+
+.reader-panel { width: min(700px, 100%); }
+.reader-meta {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.reader-messages {
+  flex: 1;
+  min-height: 160px;
+  max-height: 64dvh;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.reader-item {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 140, 165, 0.2);
+  background: #10161f;
+}
+.reader-item.chat {
+  background: rgba(var(--mood-rgb), 0.08);
+}
+.reader-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.reader-item-tag { text-transform: uppercase; letter-spacing: 0.4px; }
+.reader-item-body {
+  color: #e1e9f2;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reader-item-wonder {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-style: italic;
+}
+.reader-footer {
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: center;
+}
+.reader-footer .action-btn { min-width: 160px; }
+
+@media (max-height: 380px) {
+  .scene { padding-bottom: 28px; }
 }
 
 .time-row { align-items: stretch; }
@@ -484,8 +598,10 @@ html, body {
 }
 
 @media (max-height: 380px) {
-  .scene { gap: 6px; padding: 10px; }
+  .scene { gap: 6px; padding: 10px; padding-bottom: 26px; }
   .corner-btn { padding: 6px 9px; min-height: 32px; }
+  .weather { font-size: 10px; bottom: 4px; left: 8px; }
+  .weather-icon { width: 1.5em; height: 1.5em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
