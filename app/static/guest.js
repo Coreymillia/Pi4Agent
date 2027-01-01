@@ -22,6 +22,7 @@
     gameTypingBtn: $("game-typing"),
     gameTriviaBtn: $("game-trivia"),
     gameTriviaSub: $("game-trivia-sub"),
+    gameTetrisBtn: $("game-tetris"),
     talkBtn: $("talk-btn"),
     chatOverlay: $("chat-overlay"),
     chatMessages: $("chat-messages"),
@@ -890,6 +891,10 @@
       closeGames();
       if (window.TriviaGame) TriviaGame.open();
     });
+    els.gameTetrisBtn.addEventListener("click", () => {
+      closeGames();
+      if (window.TetrisGame) TetrisGame.open();
+    });
     els.talkBtn.addEventListener("click", openChat);
     els.chatClose.addEventListener("click", closeChat);
     els.chatOverlay.addEventListener("click", (event) => {
@@ -900,6 +905,10 @@
 
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
+      if (window.TetrisGame && TetrisGame.isOpen()) {
+        TetrisGame.close();
+        return;
+      }
       if (window.TriviaGame && TriviaGame.isOpen()) {
         TriviaGame.close();
         return;
@@ -951,6 +960,9 @@
         source: "guest",
         getSessionId: () => sessionId,
       });
+    }
+    if (window.TetrisGame) {
+      TetrisGame.init({ showTouch: true });
     }
     bindEvents();
     recordVisit();

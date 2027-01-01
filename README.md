@@ -37,9 +37,9 @@ It doesn't have a mission. It doesn't need to solve problems. It just keeps thin
 | --- | --- |
 | ![Guest page on MOTEGuestWiFi](assets/screenshots/guest-page.png) | ![Typing game overlay](assets/screenshots/typing-game.png) |
 
-| Trivia with Mote | Games Menu |
+| Trivia with Mote | Tetris vs CPU |
 | --- | --- |
-| ![Trivia question overlay](assets/screenshots/trivia-game.png) | ![Games menu with Typing and Trivia](assets/screenshots/games-menu.png) |
+| ![Trivia question overlay](assets/screenshots/trivia-game.png) | ![Tetris vs CPU game](assets/screenshots/tetris-vs-cpu.png) |
 
 ## The Pi4Agent stack
 
@@ -118,7 +118,8 @@ models from the UI restarts `llama-server` with the new GGUF.
 ## Games menu
 
 - Header **Games** button on local Mote and `/guest` opens a compact menu with
-  **Typing Speed Test** and **Trivia with Mote** (keeps the 3.5" header uncrowded).
+  **Typing Speed Test**, **Trivia with Mote**, and **Tetris vs CPU** (keeps the
+  3.5" header uncrowded).
 - Escape closes the open game/overlay first; local Mote exits to desktop only
   when no overlay is open.
 
@@ -150,6 +151,24 @@ models from the UI restarts `llama-server` with the new GGUF.
 - **Settings → Trivia:** toggle question generation, bank target (default
   100), refill threshold (default 80), and game storage limit (default 1 GB).
   Settings meta shows ready/used counts, storage, and generator status.
+
+### Tetris vs CPU
+
+- Browser/canvas port of `SystemScreensavers/savers/tetris_vs_cpu.py`: human
+  board on the left vs CPU on the right, 7-bag randomizer, NEXT/HOLD preview,
+  ghost piece, wall kicks, T-spins, levels, line/level panels, win/loss overlay.
+- Starts directly as a player-vs-CPU game when opened; **Restart** / **Play
+  again** resets the round. Closing the overlay stops the loop.
+- **Keyboard:** ←/→ move, ↓ soft drop, X rotate CW, Z rotate CCW, Space hard
+  drop, C hold, Enter play again; Escape closes the overlay.
+- **Controller (Gamepad API):** HORI pad via USB or Bluetooth: D-pad/left stick
+  move & soft drop, A (Cross) rotate CW, X (Square) rotate CCW, B (Circle) / RB
+  hard drop, Y (Triangle) / LB hold, Start play again. Header shows `PAD …`
+  when Chromium detects a controller (press PS to wake the HORI if it is off).
+- **Guest page:** shows touch controls (move, soft/hard drop, rotate, hold).
+- Bluetooth note: controller is paired/trusted as `HORI Wireless Controller
+  Light` (`D0:27:9D:A7:45:6D`). Plugging in USB switches it to USB/xpad mode
+  and drops Bluetooth; unplug USB to use it wirelessly.
 
 ## Mote (autonomous presence) — `/mote`
 
@@ -389,7 +408,7 @@ Pi4Agent/
 │   ├── trivia_store.py    # SQLite trivia bank/scores + GB pruning
 │   ├── trivia_facts.py    # curated simple facts for reliable trivia
 │   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
-│   └── static/            # chat/mote/guest pages + typing/trivia games
+│   └── static/            # chat/mote/guest pages + typing/trivia/tetris games
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi

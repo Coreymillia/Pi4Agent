@@ -13,6 +13,7 @@
     gameTypingBtn: $("game-typing"),
     gameTriviaBtn: $("game-trivia"),
     gameTriviaSub: $("game-trivia-sub"),
+    gameTetrisBtn: $("game-tetris"),
     settingsBtn: $("settings-btn"),
     fullscreenBtn: $("fullscreen-btn"),
     clock: $("clock"),
@@ -1477,6 +1478,10 @@
       closeGames();
       if (window.TriviaGame) TriviaGame.open();
     });
+    els.gameTetrisBtn.addEventListener("click", () => {
+      closeGames();
+      if (window.TetrisGame) TetrisGame.open();
+    });
     els.settingsBtn.addEventListener("click", openSettings);
     els.fullscreenBtn.addEventListener("click", toggleFullscreen);
     els.exitBtn.addEventListener("click", exitMote);
@@ -1509,7 +1514,9 @@
       const tag = (event.target && event.target.tagName) || "";
       const typingInInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
       if (event.key === "Escape") {
-        if (window.TriviaGame && TriviaGame.isOpen()) {
+        if (window.TetrisGame && TetrisGame.isOpen()) {
+          TetrisGame.close();
+        } else if (window.TriviaGame && TriviaGame.isOpen()) {
           TriviaGame.close();
         } else if (
           els.gamesOverlay &&
@@ -1534,6 +1541,7 @@
         !typingInInput &&
         !(window.TypingGame && TypingGame.isOpen()) &&
         !(window.TriviaGame && TriviaGame.isOpen()) &&
+        !(window.TetrisGame && TetrisGame.isOpen()) &&
         els.gamesOverlay.classList.contains("hidden") &&
         els.chatOverlay.classList.contains("hidden") &&
         els.settingsOverlay.classList.contains("hidden") &&
@@ -1563,6 +1571,9 @@
         apiBase: "/api/trivia",
         source: "local",
       });
+    }
+    if (window.TetrisGame) {
+      TetrisGame.init({ showTouch: false });
     }
     bindEvents();
     pollMote();

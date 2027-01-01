@@ -392,3 +392,35 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   mismatch). Test questions/scores cleaned; bank left filling in background.
 - Bumped `mote.css?v=9`, `mote.js?v=11`, `guest.js?v=6`, `trivia.js?v=2`,
   `trivia.css?v=2`. Added Games/Trivia screenshots to README.
+
+### Tetris vs CPU port + HORI controller
+
+- Controller discovery:
+  - USB (charging cable): `0f0d:0124 HORI Wireless Controller Lite`, xpad
+    `Generic X-Box pad`, `/dev/input/js0`/`event8`; buttons/sticks verified via
+    js0 watcher (PS/Share, dpad/stick, etc.).
+  - Bluetooth: unplug USB, hold PS+Share → advertises as
+    `HORI Wireless Controller Light` `D0:27:9D:A7:45:6D`. Paired, bonded and
+    trusted successfully. Plugging USB back in re-enumerates USB HID and drops
+    Bluetooth (`Connected: no`); pairing remains saved. Normal PS press can wake
+    a nearby old PS4 if still connected, so keep it unplugged/pairing mode when
+    pairing.
+- Ported `~/SystemScreensavers/savers/tetris_vs_cpu.py` to
+  `app/static/tetris.js` + `tetris.css`: JS `Player` class matches 7-bag, piece
+  rotations/kicks, ghost, CPU placement eval, T-spin detection, hold, line
+  clear, levels and lock delays. Canvas layout adapts side panels on landscape
+  and compact top strip on portrait; Guest gets on-screen touch controls.
+- Tetris starts directly in PLAYING mode; Restart/Play again button + Enter +
+  gamepad Start; game-over overlay shows YOU WIN/GAME OVER + line counts.
+- Controller support via Gamepad API: dpad/left stick left/right/down (DAS
+  repeat), A/Cross rotate CW, X/Square rotate CCW, B/Circle or RB hard drop,
+  Y/Triangle or LB hold, Start play again. Header shows `PAD HORI Controller`
+  (no emoji due missing glyphs) when Chromium detects pad; `Keyboard` otherwise.
+  Pressing PS wakes the controller; Chromium only exposes it once it is on.
+- Integrations: Games menu third button `Tetris vs CPU` on local + guest;
+  Escape closes Tetris first; F fullscreen guard; versions bumped
+  `mote.js?v=12`, `guest.js?v=7`, new `tetris.js?v=1`/`tetris.css?v=1`.
+- Tested on Pi SPI 480×320: layout fits, CPU plays, keyboard rotate (`x`) and
+  hard drop (`space`) work, stacking tops out into GAME OVER overlay, clicking
+  Play Again restarts. README updated with Tetris screenshot, updated Games menu
+  screenshot, controls, config/API notes.
