@@ -100,6 +100,7 @@
   let wasMoodHeld = false;
   let initialized = false;
   let companionWasActive = false;
+  let storyWasActive = false;
 
   const MONTHS = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -522,7 +523,17 @@
     updateWeather(payload);
     applyScene((payload && payload.scene) || "classic");
     updateSceneEnvironment(payload);
-    const companionOn = window.MoteCompanion ? MoteCompanion.render(payload) : false;
+    const storyOn = Boolean(payload && payload.story && payload.story.enabled);
+    const companionPayload =
+      storyOn && payload.companion
+        ? { ...payload, companion: { ...payload.companion, enabled: false } }
+        : payload;
+    const companionOn = window.MoteCompanion
+      ? MoteCompanion.render(companionPayload)
+      : false;
+    const storyUiOn = window.MoteStoryUI
+      ? MoteStoryUI.updateStoryUI(payload)
+      : storyOn;
     const holdActive = Boolean(payload && payload.mood_hold_active);
     if (holdActive && payload.active_mood) {
       applyMood(payload.active_mood);
@@ -548,7 +559,25 @@
     }
     if (sleeping) {
       companionWasActive = companionOn;
+      storyWasActive = storyUiOn;
       return;
+    }
+    if (storyUiOn) {
+      if (!storyWasActive) {
+        stopPlayback();
+        hidePlayStatus();
+      }
+      storyWasActive = true;
+      companionWasActive = false;
+      if (window.MoteStoryUI) MoteStoryUI.renderBubble(payload);
+      if (payload && payload.active_mood) applyMood(payload.active_mood);
+      return;
+    }
+    if (storyWasActive) {
+      storyWasActive = false;
+      initialized = false;
+      latestTs = 0;
+      stopPlayback();
     }
     if (companionOn) {
       if (!companionWasActive) {
@@ -748,11 +777,19 @@
 
   async function deleteGuestChat() {
     try {
-      const res = await fetch("/api/guest/chat/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId }),
-      });
+      const body = JSON.stringify({ session_id: sessionId });
+      const [res] = await Promise.all([
+        fetch("/api/guest/chat/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        }),
+        fetch("/api/story/chat/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        }),
+      ]);
       if (res.ok) {
         toast("Chat history deleted");
       }
@@ -794,11 +831,12 @@
     els.chatOverlay.classList.remove("hidden");
     els.chatMessages.textContent = "";
     chatMessages = [];
+    const storyChat = Boolean(motePayload && motePayload.story && motePayload.story.enabled);
     try {
-      const res = await fetch(
-        `/api/guest/chat?session_id=${encodeURIComponent(sessionId)}`,
-        { cache: "no-store" }
-      );
+      const url = storyChat
+        ? `/api/story/chat?session_id=${encodeURIComponent(sessionId)}`
+        : `/api/guest/chat?session_id=${encodeURIComponent(sessionId)}`;
+      const res = await fetch(url, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         for (const msg of data.messages || []) {
@@ -811,11 +849,25 @@
           }
         }
       }
+      if (storyChat) {
+        const pres = await fetch("/api/story/presence", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: sessionId }),
+        });
+        if (pres.ok) {
+          const pdata = await pres.json();
+          if (pdata.welcome_back) {
+            chatMessages.push({ role: "assistant", content: pdata.welcome_back });
+            addChatMessage("assistant", pdata.welcome_back);
+          }
+        }
+      }
     } catch (_) {
       /* ignore */
     }
     if (!chatMessages.length) {
-      addChatMessage("note", "Mote is listening.");
+      addChatMessage("note", storyChat ? "Mote looks up from the story, listening." : "Mote is listening.");
     }
     setTimeout(() => els.chatInput.focus(), 60);
     scheduleChatIdle();
@@ -844,7 +896,8 @@
     els.chatSend.disabled = true;
 
     try {
-      const res = await fetch("/api/guest/chat", {
+      const storyChat = Boolean(motePayload && motePayload.story && motePayload.story.enabled);
+      const res = await fetch(storyChat ? "/api/story/chat" : "/api/guest/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ session_id: sessionId, message: text }),
@@ -952,6 +1005,7 @@
     return Boolean(
       !els.chatOverlay.classList.contains("hidden") ||
         (els.gamesOverlay && !els.gamesOverlay.classList.contains("hidden")) ||
+        Boolean(window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen()) ||
         anyGameOpen()
     );
   }
@@ -1028,6 +1082,10 @@
         TypingGame.close();
         return;
       }
+      if (window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen()) {
+        MoteStoryUI.closePanel();
+        return;
+      }
       if (!els.chatOverlay.classList.contains("hidden")) {
         closeChat();
       }
@@ -1054,6 +1112,7 @@
             { type: "application/json" }
           );
           navigator.sendBeacon("/api/guest/chat/delete", blob);
+          navigator.sendBeacon("/api/story/chat/delete", blob);
         } catch (_) {
           /* ignore */
         }
@@ -1084,6 +1143,17 @@
     }
     if (window.TetrisGame) {
       TetrisGame.init({ showTouch: true });
+    }
+    if (window.MoteStoryUI) {
+      MoteStoryUI.init({
+        mode: "guest",
+        toast,
+        onPayload: (data) => {
+          if (!data) return;
+          syncFromPayload(data);
+          updateWeather(data);
+        },
+      });
     }
     if (window.MotePet) {
       MotePet.init({

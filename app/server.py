@@ -39,6 +39,7 @@ try:
     from mote import MoteEngine
     from pet import PetController
     from pixeljoy_service import PixelJoyService
+    from story import StoryService, condense_story
     from trivia import TriviaService
 except ImportError:  # when imported as app.server from the repo root
     from .companion import CompanionService
@@ -47,6 +48,7 @@ except ImportError:  # when imported as app.server from the repo root
     from .mote import MoteEngine
     from .pet import PetController
     from .pixeljoy_service import PixelJoyService
+    from .story import StoryService, condense_story
     from .trivia import TriviaService
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -199,6 +201,7 @@ class ModelManager:
         self.trivia = None
         self.companion = None
         self.pixeljoy = None
+        self.story = None
         self.pet = None
 
     # ---- game activity (pauses background AI while a game is open) -------
@@ -599,6 +602,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 or path.startswith("/api/trivia/")
                 or path.startswith("/api/game/")
                 or path.startswith("/api/pet/")
+                or path.startswith("/api/story/")
                 or path == "/api/typing/scores"
             ):
                 self._send_json(403, {"error": "guest mode"})
@@ -613,6 +617,38 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 self._send_json(503, {"error": "pet is not available"})
                 return
             self._send_json(200, pet.snapshot())
+            return
+        if path == "/api/story/state":
+            story = getattr(self.manager, "story", None)
+            if story is None:
+                self._send_json(503, {"error": "Story mode is not available"})
+                return
+            self._send_json(200, story.state_payload())
+            return
+        if path == "/api/story/journal":
+            story = getattr(self.manager, "story", None)
+            if story is None:
+                self._send_json(503, {"error": "Story mode is not available"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            try:
+                limit = int((qs.get("limit") or ["100"])[0])
+            except ValueError:
+                limit = 100
+            self._send_json(200, story.journal_entries(limit))
+            return
+        if path == "/api/story/chat":
+            guest = getattr(self.manager, "guest", None)
+            if guest is None:
+                self._send_json(503, {"error": "chat store unavailable"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            session_id = self._clean_session_id((qs.get("session_id") or [""])[0])
+            if self._is_guest_client() and not session_id:
+                self._send_json(400, {"error": "invalid session_id"})
+                return
+            session_id = session_id or "local"
+            self._send_json(200, {"messages": guest.story_chat_list(session_id, 50)})
             return
         if path == "/api/models":
             status = self.manager.status()
@@ -937,6 +973,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             if config.get("weather_enabled", True)
             else None,
             "celestial": payload.get("celestial"),
+            "story": payload.get("story"),
             "state": {
                 "mood": state.get("mood"),
                 "mood_hold_until": int(state.get("mood_hold_until") or 0),
@@ -1254,6 +1291,185 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             {"ok": True, "active": active, "games_active": self.manager.games_active()},
         )
 
+    def _handle_story_mode(self) -> None:
+        if self._is_guest_client():
+            self._send_json(403, {"error": "guest mode"})
+            return
+        mote = getattr(self.manager, "mote", None)
+        if mote is None:
+            self._send_json(503, {"error": "Mote is not available"})
+            return
+        try:
+            body = self._read_json()
+            enabled = bool(body.get("enabled", False))
+            payload = mote.update_config({"story_mode_enabled": enabled})
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        payload["ok"] = True
+        self._send_json(200, payload)
+
+    def _handle_story_beat(self) -> None:
+        if self._is_guest_client():
+            self._send_json(403, {"error": "guest mode"})
+            return
+        story = getattr(self.manager, "story", None)
+        if story is None:
+            self._send_json(503, {"error": "Story mode is not available"})
+            return
+        ok = story.trigger_now()
+        self._send_json(200 if ok else 409, {"ok": ok, "error": "" if ok else "Story mode is off"})
+
+    def _handle_story_presence(self) -> None:
+        story = getattr(self.manager, "story", None)
+        if story is None:
+            self._send_json(503, {"error": "Story mode is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id"))
+        if self._is_guest_client() and not session_id:
+            self._send_json(400, {"error": "invalid session_id"})
+            return
+        session_id = session_id or "local"
+        self._send_json(200, story.check_presence(session_id))
+
+    def _handle_story_chat_delete(self) -> None:
+        guest = getattr(self.manager, "guest", None)
+        if guest is None:
+            self._send_json(503, {"error": "chat store unavailable"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id"))
+        if self._is_guest_client() and not session_id:
+            self._send_json(400, {"error": "invalid session_id"})
+            return
+        session_id = session_id or "local"
+        deleted = guest.story_chat_delete(session_id)
+        self._send_json(200, {"ok": True, "deleted": deleted})
+
+    def _handle_story_chat(self) -> None:
+        mote = self.manager.mote
+        guest = self.manager.guest
+        story = getattr(self.manager, "story", None)
+        if mote is None or guest is None or story is None:
+            self._send_json(503, {"error": "Story mode is not available"})
+            return
+        if not mote.config.get("story_mode_enabled", False):
+            self._send_json(409, {"error": "Story mode is off"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        session_id = self._clean_session_id(body.get("session_id"))
+        if self._is_guest_client() and not session_id:
+            self._send_json(400, {"error": "invalid session_id"})
+            return
+        session_id = session_id or "local"
+        message = body.get("message")
+        if not isinstance(message, str) or not message.strip():
+            self._send_json(400, {"error": "message is required"})
+            return
+        message = message.strip()
+        if len(message) > 1000:
+            message = message[:1000]
+        status = self.manager.status()
+        if not status["ready"]:
+            detail = status["error"] or (
+                "model is loading" if status["starting"] else "no model is ready"
+            )
+            self._send_json(503, {"error": detail})
+            return
+        history = guest.story_chat_list(session_id, limit=10)
+        guest.story_chat_append(session_id, "user", message)
+        story.touch_presence(session_id)
+        system_prompt = story.chat_system_prompt()
+        messages = [{"role": "system", "content": system_prompt}]
+        for item in history[-8:]:
+            role = item.get("role")
+            content = item.get("content")
+            if role in ("user", "assistant") and isinstance(content, str):
+                messages.append({"role": role, "content": content})
+        messages.append({"role": "user", "content": message})
+        payload = {
+            "model": status.get("active_model") or "local",
+            "messages": messages,
+            "stream": True,
+            "max_tokens": 75,
+            "temperature": 0.85,
+        }
+        self.manager.inference_lock.acquire()
+        conn = http.client.HTTPConnection("127.0.0.1", self.manager.llama_port, timeout=600)
+        aborted = False
+        content_parts: list[str] = []
+        try:
+            conn.request(
+                "POST",
+                "/v1/chat/completions",
+                body=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
+            )
+            resp = conn.getresponse()
+            if resp.status != 200:
+                detail = resp.read(4000).decode("utf-8", errors="replace")
+                self._send_json(502, {"error": f"llama-server returned HTTP {resp.status}", "detail": detail})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            buffer = b""
+            try:
+                while True:
+                    chunk = resp.read(1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+                    buffer += chunk
+                    while b"\n" in buffer:
+                        line, buffer = buffer.split(b"\n", 1)
+                        text = line.decode("utf-8", errors="replace").strip()
+                        if not text.startswith("data:"):
+                            continue
+                        data = text[5:].strip()
+                        if data == "[DONE]":
+                            continue
+                        try:
+                            obj = json.loads(data)
+                        except json.JSONDecodeError:
+                            continue
+                        choice = (obj.get("choices") or [{}])[0]
+                        delta = choice.get("delta") or {}
+                        if isinstance(delta.get("content"), str):
+                            content_parts.append(delta["content"])
+            except (BrokenPipeError, ConnectionResetError):
+                aborted = True
+                self.close_connection = True
+        except (OSError, http.client.HTTPException) as exc:
+            try:
+                self._send_json(502, {"error": f"could not reach llama-server: {exc}"})
+            except Exception:
+                pass
+        finally:
+            conn.close()
+            self.manager.inference_lock.release()
+            if not aborted:
+                answer = condense_story("".join(content_parts).strip(), max_sentences=2, max_chars=240)
+                if answer:
+                    guest.story_chat_append(session_id, "assistant", answer)
+
     def _handle_pixeljoy_scan(self) -> None:
         pixeljoy = getattr(self.manager, "pixeljoy", None)
         if pixeljoy is None:
@@ -1401,6 +1617,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             or path.startswith("/api/trivia/")
             or path.startswith("/api/game/")
             or path.startswith("/api/pet/")
+            or path.startswith("/api/story/")
             or path == "/api/typing/scores"
         ):
             self._send_json(403, {"error": "guest mode"})
@@ -1454,6 +1671,16 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_pixeljoy_test()
         elif path == "/api/pixeljoy/replay":
             self._handle_pixeljoy_replay()
+        elif path == "/api/story/mode":
+            self._handle_story_mode()
+        elif path == "/api/story/beat":
+            self._handle_story_beat()
+        elif path == "/api/story/presence":
+            self._handle_story_presence()
+        elif path == "/api/story/chat":
+            self._handle_story_chat()
+        elif path == "/api/story/chat/delete":
+            self._handle_story_chat_delete()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -1748,6 +1975,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.companion = companion
     pixeljoy = PixelJoyService(manager, mote.state_dir)
     manager.pixeljoy = pixeljoy
+    story = StoryService(manager, mote.state_dir)
+    manager.story = story
 
     def _persist_pet_auto_walk(enabled: bool) -> None:
         try:
@@ -1829,6 +2058,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         log("  companion: optional cloud layer off")
     pixeljoy.start()
+    story.start()
     pj_state = pixeljoy.state_payload()
     if pj_state.get("enabled"):
         log(
@@ -1838,6 +2068,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         log("  pixeljoy: off")
+    if mote.config.get("story_mode_enabled", False):
+        log("  story: Story mode enabled (quantum explorer)")
+    else:
+        log("  story: Story mode off")
 
     try:
         httpd.serve_forever(poll_interval=0.5)
@@ -1848,6 +2082,7 @@ def main(argv: list[str] | None = None) -> int:
             portal_httpd.shutdown()
             portal_httpd.server_close()
         httpd.server_close()
+        story.stop()
         pixeljoy.stop()
         companion.stop()
         trivia.stop()

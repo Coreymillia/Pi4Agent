@@ -922,3 +922,83 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
 - Tests: `scene_env.js` Node test remains green; mock headless day/HDMI/night
   renders show plants + tetriminoes in the foreground grass and dimmed at
   night. Bumped `scene_env.js?v=3`, `mote.css?v=19`.
+
+### Story mode Phase 1 — Mote the quantum explorer
+
+- User approved plan: third-person story narration, first-person journal/chat,
+  autonomous beats, quantum principles + sci-fi, persistent world state
+  separate from conversation, journal, returning visitor greeting, endless
+  except sleep, top Story mode selector.
+- Backend:
+  - `app/story_concepts.py`: 12 quantum concepts each with real principle,
+    3 manifestations, 3 objects, 2 character seeds (superposition, entanglement,
+    tunneling, observation, probability/interference, decoherence, uncertainty,
+    no-cloning, quantum Zeno, time dilation, wave interference, vacuum
+    fluctuations).
+  - `app/story.py` `StoryService`: persistent `data/story_state.json`,
+    `data/story_journal.jsonl`, `data/story_presence.json`; seeded opening
+    anomaly/portal; Director `_plan_beat` rotates concepts (avoid recent 3),
+    beat kinds (explore/encounter/discovery/complication/decision/mystery),
+    weighted events/characters/objects/mysteries, 5-beat chapters that pick a
+    new location/title, branch universe, timeline active/behind, chapter
+    summaries, alternate versions, future hooks; state caps. Qwen call writes
+    only 2-3 sentences of third-person narration (max_tokens 85, condensed by
+    sentence-overlap to ≤3 sentences/420 chars); Director supplies choice,
+    next plan, and first-person journal templates (private detail/fear/
+    curiosity added, not in main narration). Opening fallback story/journal if
+    model reply unusable; errors persist last_error and retry.
+  - Autonomous worker respects story_mode/sleep/games/model ready/inference
+    lock; default interval 180s (configurable 60–1800). Story mode pauses solo
+    MoteEngine loop and Cloud Companion; PixelJoy receives story text with
+    speaker="" (no icons).
+  - Story chat: new `story_chats` table in `guest.db` + GuestStore methods;
+    separate from world state and normal guest chats. `chat_system_prompt`
+    includes world card (location/universe/condition/plan/recent events/
+    inventory/characters/mysteries/discoveries) with explorer rules, no AI/
+    machinery mention, 1–2 sentences <30 words; max_tokens 75; saved replies
+    condensed to 2 sentences/240 chars. Presence check-in track last seen per
+    session; after >=10 min away appends “You're back! Something rather unusual
+    happened while you were away: <latest beat summary>.” to story chat.
+  - Endpoints: GET `/api/story/state`, `/api/story/journal`, `/api/story/chat`;
+    POST `/api/story/mode` (local-only), `/api/story/beat` (local-only),
+    `/api/story/presence`, `/api/story/chat`, `/api/story/chat/delete`; guest
+    allowlist `/api/story/`; guest state includes `story`; Mote payload includes
+    `story`; config `story_mode_enabled` (false default),
+    `story_interval_seconds` (180 default, clamp 60–1800).
+- Frontend:
+  - `app/static/story_ui.js` shared: header Story button behavior (local:
+    disabled→toggle on, enabled→open panel; guest: open read-only panel),
+    Story panel overlay (summary, Journal/World tabs, Disable story local),
+    journal fetch/render, world sections, story strip, bubble render,
+    `onPayload` callback.
+  - Local+guest HTML: header Story button, story-strip, story overlay; scripts
+    story_ui.js; local settings Story mode checkbox + beat interval; bumped
+    `story_ui.js?v=1`, `mote.js?v=25`, `guest.js?v=14`, `mote.css?v=22`.
+  - Local/guest sync: story mode hides companion layout visually, suppresses
+    thought playback/random replay, renders latest beat in bubble + strip,
+    updates world UI; toggling off restores normal thoughts. Story chat branches
+    in openChat/sendChat; local uses session `local`, guest uses guest session
+    and delete-on-close includes story chats. Escape closes Story panel.
+  - CSS: Story button active, story strip, Story panel summary/tabs/journal/
+    world sections, story-mode bubble padding so strip does not overlap bubble;
+    compact header under 520px so 6 buttons fit on 3.5" without hiding stats.
+- Qwen 0.5B tuning journey (live):
+  - First beat with 220 max_tokens/long prompt took 213.8s (too slow) and
+    echoed prompt/journal; then shorter prompt 130 tokens produced placeholder
+    junk; a concrete four-line example was copied verbatim; final approach:
+    plain narration only + Director fields + journal templates + condense.
+  - Final live opening beat: 99.4s, 3 condensed sentences, choice/next from
+    Director, journal entry; beat generates ~97–100s, 180s cadence. Story chat
+    live test: 57.2s, in-character reply, condensed saved 2-sentence history;
+    world state unchanged by chat (separate conversation). “You're back!”
+    presence test verified using 1000s-old timestamp and appended to story
+    chat. PixelJoy received story text with speaker='' (no icons).
+  - Story mode enabled live; beat #1 state/journal retained; test chat and
+    presence cleared for the user; service active; both Mote windows relaunched.
+- Tests: `/tmp/test_story.py` covers concepts, parser/clean, opening beat
+  commit/journal/PixelJoy, custom encounter+object+mystery+alternate commit,
+  chapter transition/timelines/summaries, journal endpoint order, presence
+  welcome, chat prompt/rules, config normalization, state payload; all
+  existing thread/companion/pixeljoy/pet/scene tests pass. Mock headless panels
+  verified at 480×320/800×480 and guest; live SPI screenshot verified story
+  strip, bubble, awake Mote, compact header.

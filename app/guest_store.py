@@ -44,6 +44,15 @@ class GuestStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_guest_chats_session
                     ON guest_chats(session_id);
+                CREATE TABLE IF NOT EXISTS story_chats (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT NOT NULL,
+                    ts INTEGER NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_story_chats_session
+                    ON story_chats(session_id);
                 CREATE TABLE IF NOT EXISTS typing_scores (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts INTEGER NOT NULL,
@@ -177,6 +186,40 @@ class GuestStore:
         with self._lock:
             cur = self._conn.execute(
                 "DELETE FROM guest_chats WHERE session_id=?", (session_id,)
+            )
+            self._conn.commit()
+            return int(cur.rowcount or 0)
+
+    # ---- story mode chat (separate from normal guest chats) -------------
+
+    def story_chat_append(self, session_id: str, role: str, content: str) -> int:
+        with self._lock:
+            cur = self._conn.execute(
+                "INSERT INTO story_chats(session_id, ts, role, content) VALUES(?, ?, ?, ?)",
+                (session_id, int(time.time()), role, content),
+            )
+            self._conn.commit()
+            return int(cur.lastrowid)
+
+    def story_chat_list(self, session_id: str, limit: int = 50) -> list[dict]:
+        limit = max(1, min(int(limit), 200))
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT role, content, ts FROM ("
+                "  SELECT id, role, content, ts FROM story_chats "
+                "  WHERE session_id=? ORDER BY id DESC LIMIT ?"
+                ") ORDER BY id ASC",
+                (session_id, limit),
+            ).fetchall()
+            return [
+                {"role": row["role"], "content": row["content"], "ts": row["ts"]}
+                for row in rows
+            ]
+
+    def story_chat_delete(self, session_id: str) -> int:
+        with self._lock:
+            cur = self._conn.execute(
+                "DELETE FROM story_chats WHERE session_id=?", (session_id,)
             )
             self._conn.commit()
             return int(cur.rowcount or 0)

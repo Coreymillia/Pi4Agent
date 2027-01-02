@@ -792,6 +792,9 @@ class CompanionService:
                 if not config.get("companion_enabled", False):
                     self._wait(3.0)
                     continue
+                if config.get("story_mode_enabled", False):
+                    self._wait(4.0)
+                    continue
                 if not config.get("enabled", True):
                     self._wait(5.0)
                     continue

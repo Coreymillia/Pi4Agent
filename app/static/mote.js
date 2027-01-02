@@ -35,6 +35,8 @@
     cfgEnabled: $("cfg-enabled"),
     cfgInterval: $("cfg-interval"),
     cfgThreadsEnabled: $("cfg-threads-enabled"),
+    cfgStoryEnabled: $("cfg-story-enabled"),
+    cfgStoryInterval: $("cfg-story-interval"),
     cfgSleepEnabled: $("cfg-sleep-enabled"),
     cfgSleepStart: $("cfg-sleep-start"),
     cfgSleepEnd: $("cfg-sleep-end"),
@@ -169,6 +171,8 @@
   let wasMoodHeld = false;
   let initialized = false;
   let companionWasActive = false;
+  let storyWasActive = false;
+  let chatMode = "";
   let pixeljoyActionBusy = false;
   let lastPixelJoyState = null;
   let pixeljoyScanDevices = [];
@@ -359,7 +363,17 @@
     applyScene(config.scene || "classic");
     updateSceneEnvironment(payload);
     updateGuestAlert(payload.guest);
-    const companionOn = window.MoteCompanion ? MoteCompanion.render(payload) : false;
+    const storyOn = Boolean(payload.story && payload.story.enabled);
+    const companionPayload =
+      storyOn && payload.companion
+        ? { ...payload, companion: { ...payload.companion, enabled: false } }
+        : payload;
+    const companionOn = window.MoteCompanion
+      ? MoteCompanion.render(companionPayload)
+      : false;
+    const storyUiOn = window.MoteStoryUI
+      ? MoteStoryUI.updateStoryUI(payload)
+      : storyOn;
     const holdActive = Boolean(payload.mood_hold_active);
     if (holdActive && payload.active_mood) {
       applyMood(payload.active_mood);
@@ -386,7 +400,25 @@
 
     if (sleeping) {
       companionWasActive = companionOn;
+      storyWasActive = storyUiOn;
       return;
+    }
+    if (storyUiOn) {
+      if (!storyWasActive) {
+        stopPlayback();
+        hidePlayStatus();
+      }
+      storyWasActive = true;
+      companionWasActive = false;
+      if (window.MoteStoryUI) MoteStoryUI.renderBubble(payload);
+      if (payload.active_mood) applyMood(payload.active_mood);
+      return;
+    }
+    if (storyWasActive) {
+      storyWasActive = false;
+      initialized = false;
+      latestTs = 0;
+      stopPlayback();
     }
     if (companionOn) {
       if (!companionWasActive) {
@@ -1254,6 +1286,19 @@
     }
   }
 
+  function ensureStoryIntervalOption(value) {
+    if (!els.cfgStoryInterval) return;
+    const existing = Array.from(els.cfgStoryInterval.options).some(
+      (opt) => Number(opt.value) === value
+    );
+    if (!existing) {
+      const opt = document.createElement("option");
+      opt.value = String(value);
+      opt.textContent = value % 60 === 0 ? `${value / 60} minute${value === 60 ? "" : "s"}` : `${value} seconds`;
+      els.cfgStoryInterval.appendChild(opt);
+    }
+  }
+
   function updateSettingsMeta(payload) {
     if (!payload || els.settingsOverlay.classList.contains("hidden")) return;
     const state = payload.state || {};
@@ -1273,6 +1318,13 @@
           : state.active_thread && state.active_thread.subject
             ? `on · holding "${state.active_thread.subject}" (${(Number(state.active_thread.step) || 0) + 1}/${Number(state.active_thread.length) || 1})`
             : "on"
+      }`,
+      `Story mode: ${
+        config.story_mode_enabled
+          ? `on · CH ${(payload.story && payload.story.chapter) || 1} · ${
+              (payload.story && payload.story.location) || ""
+            } · ${(payload.story && payload.story.total_beats) || 0} beats`
+          : "off"
       }`,
       `HDMI screensaver: ${
         config.screensaver_enabled === false
@@ -1420,6 +1472,10 @@
     ensureIntervalOption(interval);
     els.cfgInterval.value = String(interval);
     els.cfgThreadsEnabled.checked = config.threads_enabled !== false;
+    els.cfgStoryEnabled.checked = Boolean(config.story_mode_enabled);
+    const storyInterval = Number(config.story_interval_seconds) || 120;
+    ensureStoryIntervalOption(storyInterval);
+    els.cfgStoryInterval.value = String(storyInterval);
     els.cfgCompanionEnabled.checked = Boolean(config.companion_enabled);
     els.cfgCompanionMode.value = config.companion_mode === "cloud" ? "cloud" : "pair";
     els.cfgCompanionBubbleMode.value =
@@ -1461,6 +1517,8 @@
         enabled: els.cfgEnabled.checked,
         interval_seconds: Number(els.cfgInterval.value),
         threads_enabled: els.cfgThreadsEnabled.checked,
+        story_mode_enabled: els.cfgStoryEnabled.checked,
+        story_interval_seconds: Number(els.cfgStoryInterval.value) || 120,
         sleep_enabled: els.cfgSleepEnabled.checked,
         sleep_start: els.cfgSleepStart.value || "01:00",
         sleep_end: els.cfgSleepEnd.value || "10:00",
@@ -1593,6 +1651,10 @@
 
   // ---- in-character chat ----------------------------------------------
 
+  function isStoryActive() {
+    return Boolean(motePayload && motePayload.story && motePayload.story.enabled);
+  }
+
   function addChatMessage(role, text) {
     const div = document.createElement("div");
     div.className = `chat-msg ${role}`;
@@ -1681,10 +1743,53 @@
     els.chatOverlay.classList.add("hidden");
   }
 
-  function openChat() {
+  async function openChat() {
     els.chatOverlay.classList.remove("hidden");
-    if (!els.chatMessages.children.length) {
-      addChatMessage("note", "Mote is listening.");
+    if (isStoryActive()) {
+      chatMode = "story";
+      els.chatMessages.textContent = "";
+      chatMessages = [];
+      try {
+        const res = await fetch("/api/story/chat?session_id=local", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          for (const msg of data.messages || []) {
+            if (
+              (msg.role === "user" || msg.role === "assistant") &&
+              typeof msg.content === "string"
+            ) {
+              chatMessages.push({ role: msg.role, content: msg.content });
+              addChatMessage(msg.role, msg.content);
+            }
+          }
+        }
+        const pres = await fetch("/api/story/presence", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: "local" }),
+        });
+        if (pres.ok) {
+          const pdata = await pres.json();
+          if (pdata.welcome_back) {
+            chatMessages.push({ role: "assistant", content: pdata.welcome_back });
+            addChatMessage("assistant", pdata.welcome_back);
+          }
+        }
+      } catch (_) {
+        /* ignore */
+      }
+      if (!chatMessages.length) {
+        addChatMessage("note", "Mote looks up from the story, listening.");
+      }
+    } else {
+      if (chatMode !== "normal") {
+        chatMode = "normal";
+        els.chatMessages.textContent = "";
+        chatMessages = [];
+      }
+      if (!els.chatMessages.children.length) {
+        addChatMessage("note", "Mote is listening.");
+      }
     }
     setTimeout(() => els.chatInput.focus(), 60);
     scheduleChatIdle();
@@ -1697,10 +1802,11 @@
     if (!text) return;
 
     els.chatInput.value = "";
-    const systemPrompt = buildChatSystemPrompt();
+    const storyChat = isStoryActive();
+    const systemPrompt = storyChat ? "" : buildChatSystemPrompt();
     addChatMessage("user", text);
     chatMessages.push({ role: "user", content: text });
-    logMoteChat("user", text);
+    if (!storyChat) logMoteChat("user", text);
     const replyEl = addChatMessage("assistant", "…");
 
     clearChatIdle();
@@ -1714,15 +1820,17 @@
     ];
 
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch(storyChat ? "/api/story/chat" : "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages,
-          stream: true,
-          max_tokens: 80,
-          temperature: 0.85,
-        }),
+        body: storyChat
+          ? JSON.stringify({ session_id: "local", message: text })
+          : JSON.stringify({
+              messages,
+              stream: true,
+              max_tokens: 80,
+              temperature: 0.85,
+            }),
       });
       if (!res.ok) {
         let message = `HTTP ${res.status}`;
@@ -1778,7 +1886,7 @@
       if (!content) content = "(silence)";
       replyEl.textContent = content;
       chatMessages.push({ role: "assistant", content });
-      logMoteChat("assistant", content);
+      if (!storyChat) logMoteChat("assistant", content);
       if (chatMessages.length > 10) {
         chatMessages = chatMessages.slice(-10);
       }
@@ -1975,6 +2083,7 @@
       !els.chatOverlay.classList.contains("hidden") ||
         !els.settingsOverlay.classList.contains("hidden") ||
         !els.readerOverlay.classList.contains("hidden") ||
+        Boolean(window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen()) ||
         (els.gamesOverlay && !els.gamesOverlay.classList.contains("hidden")) ||
         anyGameOpen()
     );
@@ -2120,6 +2229,8 @@
           closeGames();
         } else if (window.TypingGame && TypingGame.isOpen()) {
           TypingGame.close();
+        } else if (window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen()) {
+          MoteStoryUI.closePanel();
         } else if (
           els.chatOverlay.classList.contains("hidden") &&
           els.settingsOverlay.classList.contains("hidden") &&
@@ -2140,7 +2251,8 @@
         els.gamesOverlay.classList.contains("hidden") &&
         els.chatOverlay.classList.contains("hidden") &&
         els.settingsOverlay.classList.contains("hidden") &&
-        els.readerOverlay.classList.contains("hidden")
+        els.readerOverlay.classList.contains("hidden") &&
+        !(window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen())
       ) {
         toggleFullscreen();
       }
@@ -2184,6 +2296,21 @@
     }
     if (window.TetrisGame) {
       TetrisGame.init({ showTouch: false });
+    }
+    if (window.MoteStoryUI) {
+      MoteStoryUI.init({
+        mode: "local",
+        toast,
+        onPayload: (data) => {
+          if (!data) return;
+          syncFromPayload(data);
+          updateWeather(data);
+          updateSettingsMeta(data);
+          updateMoodHoldStatus(data);
+          updateCompanionStatus(data);
+          updatePixelJoyUI(data);
+        },
+      });
     }
     if (window.MotePet) {
       MotePet.init({

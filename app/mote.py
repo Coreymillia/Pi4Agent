@@ -300,6 +300,8 @@ DEFAULT_CONFIG = {
     "companion_daily_cap": 300,
     "companion_low_quota_percent": 25,
     "companion_bubble_mode": "single",
+    "story_mode_enabled": False,
+    "story_interval_seconds": 120,
     "pixeljoy_enabled": False,
     "pixeljoy_address": "",
     "pixeljoy_model": "",
@@ -522,6 +524,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "pet_auto_walk",
         "companion_enabled",
         "threads_enabled",
+        "story_mode_enabled",
         "pixeljoy_enabled",
         "pixeljoy_repeat",
         "bluetooth_enabled",
@@ -540,6 +543,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         ("companion_min_gap_seconds", 30, 86400),
         ("companion_daily_cap", 1, 100000),
         ("companion_low_quota_percent", 0, 90),
+        ("story_interval_seconds", 60, 1800),
     ):
         if key in patch:
             try:
@@ -1252,6 +1256,10 @@ class MoteEngine:
         companion_payload = companion.state_payload() if companion is not None else None
         if companion_payload and config.get("companion_enabled"):
             generating = generating or bool(companion_payload.get("thinking"))
+        story = getattr(self.manager, "story", None)
+        story_payload = story.state_payload() if story is not None else None
+        if story_payload and config.get("story_mode_enabled"):
+            generating = generating or bool(story_payload.get("generating"))
         payload_now = time.time()
         payload = {
             "now": int(payload_now),
@@ -1274,6 +1282,8 @@ class MoteEngine:
         pixeljoy = getattr(self.manager, "pixeljoy", None)
         if pixeljoy is not None:
             payload["pixeljoy"] = pixeljoy.state_payload()
+        if story_payload is not None:
+            payload["story"] = story_payload
         return payload
 
     def touch(self, count: int = 1) -> dict:
@@ -1317,6 +1327,9 @@ class MoteEngine:
         pixeljoy = getattr(self.manager, "pixeljoy", None)
         if pixeljoy is not None:
             pixeljoy.on_config_updated()
+        story = getattr(self.manager, "story", None)
+        if story is not None:
+            story.on_config_updated()
         return self.get_payload()
 
     def trigger_now(self) -> tuple[bool, str]:
@@ -1325,9 +1338,17 @@ class MoteEngine:
                 return False, "Mote is paused"
             if is_sleeping(self.config):
                 return False, "Mote is sleeping"
+            story_enabled = bool(self.config.get("story_mode_enabled", False))
             companion_enabled = bool(self.config.get("companion_enabled", False))
-            if not companion_enabled:
+            if not story_enabled and not companion_enabled:
                 self._force_next = True
+        if story_enabled:
+            story = getattr(self.manager, "story", None)
+            if story is None:
+                return False, "Story mode is not available"
+            if not story.trigger_now():
+                return False, "Story mode is off"
+            return True, "queued"
         if companion_enabled:
             companion = getattr(self.manager, "companion", None)
             if companion is None:
@@ -1350,6 +1371,10 @@ class MoteEngine:
                 continue
             if is_sleeping(config):
                 self._wait_for_wake(10.0)
+                continue
+            if config.get("story_mode_enabled", False):
+                # Story mode owns Mote's outputs while enabled.
+                self._wait_for_wake(3.0)
                 continue
             if config.get("companion_enabled", False):
                 # The companion service owns conversation turns while enabled.

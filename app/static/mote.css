@@ -2300,3 +2300,186 @@ html, body {
 .stage.scene-meadow.time-dawn .meadow-props { filter: brightness(0.92) saturate(0.96); }
 .stage.scene-meadow.time-dusk .meadow-props { filter: brightness(0.78) saturate(0.92) sepia(0.1); }
 .stage.scene-meadow.time-night .meadow-props { filter: brightness(0.58) saturate(0.75) hue-rotate(10deg); }
+
+/* ---- Story mode (quantum explorer) ---- */
+.corner-btn.active {
+  border-color: rgba(var(--mood-rgb), 0.75);
+  box-shadow: 0 0 0 1px rgba(var(--mood-rgb), 0.25);
+  background: rgba(var(--mood-rgb), 0.2);
+}
+.stage.scene-window .corner-btn.active,
+.stage.scene-meadow .corner-btn.active {
+  border-color: rgba(var(--mood-rgb), 0.7);
+  box-shadow: 0 0 0 1px rgba(var(--mood-rgb), 0.35);
+}
+.story-strip {
+  position: absolute;
+  top: clamp(42px, 11.5vh, 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  max-width: min(90vw, 620px);
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--mood-rgb), 0.4);
+  background: rgba(6, 11, 20, 0.72);
+  color: #e8f0fa;
+  font-size: clamp(9px, min(1.9vw, 2.6vh), 12px);
+  line-height: 1.3;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  backdrop-filter: blur(5px);
+}
+.stage.story-mode .presence-cloud,
+.stage.story-mode .companion-shared { display: none !important; }
+.stage.story-mode .play-status { display: none !important; }
+.stage.story-mode .thought {
+  font-size: clamp(12px, min(2.7vw, 3.8vh), 20px);
+  line-height: 1.45;
+}
+.stage.story-mode.scene-window .scene {
+  padding-top: clamp(74px, 18vh, 96px);
+}
+.stage.story-mode.scene-meadow .thought-area {
+  max-width: min(92%, 760px);
+}
+
+.story-panel {
+  width: min(860px, 96vw);
+  max-height: 88dvh;
+}
+.story-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.story-body {
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #dbe5f0;
+  font-size: 13px;
+}
+.story-summary {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(var(--mood-rgb), 0.07);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.story-summary-line { color: #d4e0ec; }
+.story-summary-line:first-child { color: #fff; font-weight: 600; }
+.story-summary-error { margin-top: 4px; color: #ff8f8f; }
+.story-tabs {
+  display: flex;
+  gap: 6px;
+}
+.story-tab {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0a0e14;
+  color: #b9c6d6;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.story-tab.active {
+  background: rgba(var(--mood-rgb), 0.18);
+  color: #fff;
+  border-color: rgba(var(--mood-rgb), 0.55);
+}
+.story-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.story-journal-entry {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 140, 165, 0.2);
+  background: #0f151e;
+}
+.story-journal-head {
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.2px;
+}
+.story-journal-title {
+  margin-top: 2px;
+  color: #cfdbe8;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.story-journal-body {
+  margin: 5px 0 0;
+  color: #e4edf7;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.story-journal-concept {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.story-world-section {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 140, 165, 0.18);
+  background: #0c121a;
+}
+.story-section-title {
+  margin: 0 0 5px;
+  color: #aebccd;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.story-world-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #d6e1ed;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.story-empty {
+  padding: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+@media (max-width: 460px) {
+  .story-strip { top: 42px; max-width: 92vw; padding: 2px 8px; }
+}
+
+/* compact header on the 3.5" screen so the extra Story button leaves room for stats */
+@media (max-width: 520px) {
+  .corner-controls { right: 6px; gap: 4px; }
+  .corner-btn { padding: 6px 7px; min-height: 30px; font-size: 11px; }
+  .hw-stats { font-size: 9px; }
+  .mote-clock { font-size: 11px; }
+  .story-strip { top: 44px; }
+}
+.stage.sleeping .story-strip { opacity: 0; visibility: hidden; }
+
+/* story mode: keep the bubble clear of the story strip on classic + meadow */
+.stage.story-mode.scene-classic .scene,
+.stage.story-mode.scene-meadow .scene {
+  padding-top: clamp(56px, 16vh, 84px);
+}

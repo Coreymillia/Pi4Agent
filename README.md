@@ -301,6 +301,80 @@ needed, or second Mote appear until enabled in **Settings → Cloud companion**.
   (default `25`, clamp 0–90). While the companion is enabled it owns
   conversation turns instead of the solo thought loop.
 
+## Story mode — Mote the quantum explorer
+
+Selectable at the top with the header **Story** button (and in Settings → Story
+mode). Off by default; when turned on, Story mode replaces regular solo thoughts
+with an endless, persistent quantum adventure and pauses the Cloud Companion.
+
+- **Opening:** Mote finds an unexplained shimmering anomaly in the meadow — a
+  patch of grass and air existing in two places at once — and steps through a
+  doorway of folded light into the quantum world.
+- **Quantum foundation:** a curated library of 12 real principles
+  (`app/story_concepts.py`) — superposition, entanglement, tunneling,
+  observation/measurement, probability & interference, decoherence, uncertainty,
+  no-cloning, quantum Zeno effect, time dilation, wave interference, and vacuum
+  fluctuations — each with one-sentence real grounding plus strange
+  manifestations, objects, and characters. The Director rotates concepts so
+  they don't repeat too quickly, then lets science fiction take over.
+- **How it runs:** a Python **Story Director** owns a persistent world state in
+  `data/story_state.json`; Qwen 0.5B narrates one beat at a time in a compact
+  call (two sentences, third person about Mote). The Director records the
+  decision/choice, next plan, discoveries, characters, objects, unresolved
+  mysteries, timelines, alternate versions, and chapter summaries. A new beat
+  is generated autonomously every **3 minutes by default** (configurable 1–5
+  min in Settings), paused during sleep and active game overlays.
+- **Continuity state (separate from chat):** chapter/title, current location,
+  universe/branch, quantum condition, plan, inventory, discoveries, characters
+  (status/notes/last seen), unresolved mysteries with clues, decisions,
+  timelines (active/behind), alternate versions of events, recent events,
+  future hooks, chapter memories, used concepts. Lists are capped and chapters
+  compress into summaries so the prompt stays compact.
+- **Never acknowledges machinery:** prompts define Mote as an explorer (not an
+  AI assistant), ban mention of AI/models/prompts/chapters/story generation,
+  and allow Mote to be confused, surprised, or mistaken.
+- **Journal:** every beat appends a first-person private entry to
+  `data/story_journal.jsonl` (chapter, title, location, universe, concept, and
+  personal thought/detail). Settings/Story panel → **Journal** shows newest
+  first; **World** shows current situation, inventory, characters, mysteries,
+  discoveries, decisions, timelines, alternate versions, and chapter memories.
+- **Story chat:** when Story mode is on, **Talk** switches to Story Mote. The
+  prompt gets the live world card plus separate per-session story chat history
+  (stored in `guest.db`'s `story_chats` table, never merged into world state).
+  Mote answers in first person about adventures, discoveries, fears, and
+  curiosities; story chat outputs are condensed to two sentences. Guest chat
+  deletions respect the delete-on-close checkbox for story chats too.
+- **Return greeting:** presence timestamps are tracked per session
+  (`data/story_presence.json`). Returning to Talk after ≥10 minutes away appends
+  a “You’re back! Something rather unusual happened while you were away: …”
+  message using the latest story beat summary.
+- **Header/UI:** header **Story** button toggles Story mode on when off; once
+  on, it opens the Story panel (Journal / World / **Disable story** for local;
+  guest gets the read-only reader). A compact strip shows
+  `CH n · title · location`; the main bubble shows the latest story beat.
+  Story chat has its own history and ignores normal thought playback/random
+  replay until Story mode is disabled (state persists).
+- **PixelJoy:** newest story beat is sent as plain text (no speaker icons in
+  Story mode).
+- **Phase 1 note:** Qwen 0.5B narrates prose; choices, journal reflections, and
+  next plans are director-generated/validated (with optional model fields when
+  returned) so continuity never depends on fragile JSON from the 0.5B model.
+  Beat generation takes ~95–105s on the Pi; chat ~57s; cadence default 3
+  minutes.
+
+### Story mode APIs & config
+
+- `GET /api/story/state` — current story payload
+- `GET /api/story/journal?limit=100` — journal entries newest first
+- `GET /api/story/chat?session_id=` — story chat history
+- `POST /api/story/chat` — stream story chat (`session_id`, `message`)
+- `POST /api/story/chat/delete` — clear a story conversation
+- `POST /api/story/presence` — check-in / returning-visitor greeting
+- `POST /api/story/mode` — enable/disable Story mode (local admin only)
+- `POST /api/story/beat` — queue next beat immediately (local admin/test)
+- Config keys: `story_mode_enabled` (default `false`),
+  `story_interval_seconds` (default `180`, clamp 60–1800).
+
 ## PixelJoy LED panel (BLE)
 
 Optional BLE LED marquee panel support, simplified from DaliCam's PixelJoy
@@ -487,7 +561,8 @@ distant_memory_min_age, trivia_enabled, trivia_bank_target,
 trivia_refill_below, trivia_storage_gb, threads_enabled, pet_auto_walk, companion_enabled,
 companion_mode, companion_groq_model, companion_groq_api_key,
 companion_min_gap_seconds, companion_daily_cap, companion_low_quota_percent,
-companion_bubble_mode, pixeljoy_enabled, pixeljoy_repeat, pixeljoy_address,
+companion_bubble_mode, story_mode_enabled, story_interval_seconds,
+pixeljoy_enabled, pixeljoy_repeat, pixeljoy_address,
 pixeljoy_model, pixeljoy_name, pixeljoy_color, pixeljoy_font_size,
 pixeljoy_speed, bluetooth_enabled). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
@@ -641,6 +716,13 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/pet/state` | Shared Mote pet movement/action state |
 | `POST` | `/api/pet/move` | Set direction (`-1`/`0`/`1`) for a pet source |
 | `POST` | `/api/pet/action` | Trigger `boop`/`hop`/`zoomies`/`sit`/`look`/`toggle_auto_walk` |
+| `GET` | `/api/story/state` | Story world state, latest beat, journal count |
+| `GET` | `/api/story/journal` | Story journal entries (newest first) |
+| `GET/POST` | `/api/story/chat` | Story chat history / stream story chat |
+| `POST` | `/api/story/chat/delete` | Delete a story chat session |
+| `POST` | `/api/story/presence` | Returning visitor check-in / welcome greeting |
+| `POST` | `/api/story/mode` | Enable/disable Story mode (local admin only) |
+| `POST` | `/api/story/beat` | Queue next story beat immediately (local admin) |
 | `POST` | `/api/pixeljoy/scan` | Scan nearby PixelJoy BLE panels |
 | `POST` | `/api/pixeljoy/connect` | Save/connect a scanned panel (`address`, `model`, `name`) |
 | `POST` | `/api/pixeljoy/enabled` | Enable/disable PixelJoy stream (`{"enabled": true|false}`) |
@@ -674,8 +756,10 @@ Pi4Agent/
 │   ├── pixeljoy_send.py   # simplified PixelJoy helper (scan/test/live stream)
 │   ├── pixeljoy/          # vendored PixelJoy protocol/client (MIT, Rob Gray)
 │   ├── celestial.py       # low-precision solar position + moon phase/size
+│   ├── story.py           # Story mode director, state, journal, presence, loop
+│   ├── story_concepts.py  # curated quantum principles + strange seeds
 │   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
-│   └── static/            # chat/mote/guest pages + games/pet/companion/scene_env
+│   └── static/            # chat/mote/guest pages + games/pet/companion/scene_env/story_ui
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi
