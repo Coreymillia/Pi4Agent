@@ -439,9 +439,20 @@ model instead of Groq:
   - **Window Scene** — Mote sitting on a table, cream thought bubble in the top
     half, and a window showing the MST time-of-day sky (dawn/day/dusk/night)
     plus current NWS weather icon/condition/alerts.
-  - **Meadow** — blue sky, drifting clouds, rolling hills, parallax trees and
-    flowers, and Mote centered on the grass as a desktop pet (expressions,
-    bounce/walk/hop/boop actions, guest + controller control).
+  - **Meadow** — rolling hills, parallax trees and flowers, and Mote centered
+    on the grass as a desktop pet (expressions, autonomous/guest/controller
+    actions). The sky follows the **real local solar time and lat/lon**
+    (day/dawn/dusk/night gradients) with the sun moving across the sky and
+    setting on the west side; at night the scene turns to a starry sky with a
+    centered **moon showing the actual lunar phase and apparent size** (phase
+    and distance/size approximated from the current date, e.g. waning crescent
+    with its true illumination side). Live NWS conditions add simple weather
+    effects: extra/grey clouds for cloudy/overcast, rain streaks, snowflakes,
+    fog, and wind gusts (plus swaying flowers/faster clouds); wind is inferred
+    from NWS wind speed ≥12 mph or wind/breeze text. Both local and `/guest`
+    render the same sky/weather from the shared `/api/mote/state` celestial
+    payload. Night boosts header/weather contrast and keeps the thought bubble
+    light for readability.
 - **Mood hold** (settings → **Mood**): off by default (**Normal** — Mote chooses its own mood each thought). Turn **Hold a mood** on to select a mood (Casual / Neutral, Happy, Excited, Curious, Calm, Sad, Cranky / Bad Day, Uneasy / Anxious, Playful, Wistful / Dreamy) and hold it for 1–8 hours (default **2 hours**); it is injected into the thought prompt, forced on saved thoughts, and automatically returns to Normal when the timer expires. A countdown and **Return to Normal** button appear while held. Mood changes the Mote glow, cursor, and button accents; the Window and Meadow scenes only receive subtle border/hover accents so text stays readable.
 - **Tap/click the glass** to count touches; the next thought can notice them.
 - **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black
@@ -607,7 +618,7 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/status` | Engine state, active model, load time, log-derived error |
 | `POST` | `/api/models/select` | `{"id": "qwen-0.5b"}` — load a model |
 | `POST` | `/api/chat` | `{"messages": [...], "stream": true, ...}` — proxy to llama-server |
-| `GET` | `/api/mote/state` | Mote state, config, weather, archive stats, optional companion state/quota |
+| `GET` | `/api/mote/state` | Mote state, config, weather, celestial (sun/moon/time phase), archive stats, optional companion state/quota |
 | `POST` | `/api/mote/touch` | Count a touch on the glass |
 | `POST` | `/api/mote/config` | Update Mote settings (sleep, weather, feeds, storage, etc.) |
 | `POST` | `/api/mote/think` | Ask Mote to think now (when awake and ready) |
@@ -615,7 +626,7 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/mote/messages/random?exclude_id=` | Random archived thought for replay |
 | `POST` | `/api/mote/chatlog` | Append a Mote Talk message (`role`, `content`) to archive |
 | `POST` | `/api/mote/close-window` | Close a Mote window by profile (`main`/`hdmi`/`screensaver`) |
-| `GET` | `/api/guest/state` | Public read-only Mote state for guest page (includes companion messages when enabled) |
+| `GET` | `/api/guest/state` | Public read-only Mote state for guest page (includes companion messages and celestial sky data when enabled) |
 | `GET` | `/api/guest/messages/random` | Random archived thought for guest replay/typing |
 | `POST` | `/api/guest/visit` | Record guest visitor session/count |
 | `GET/POST` | `/api/guest/guestbook` | List/sign guestbook |
@@ -657,8 +668,9 @@ Pi4Agent/
 │   ├── pixeljoy_service.py # BLE PixelJoy scanner/stream + Bluetooth power
 │   ├── pixeljoy_send.py   # simplified PixelJoy helper (scan/test/live stream)
 │   ├── pixeljoy/          # vendored PixelJoy protocol/client (MIT, Rob Gray)
+│   ├── celestial.py       # low-precision solar position + moon phase/size
 │   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
-│   └── static/            # chat/mote/guest pages + typing/trivia/tetris/pet/companion
+│   └── static/            # chat/mote/guest pages + games/pet/companion/scene_env
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi

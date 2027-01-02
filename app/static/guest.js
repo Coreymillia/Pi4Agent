@@ -316,6 +316,11 @@
   }
 
   function currentTimeInfo() {
+    const celestial =
+      window.MoteScene && MoteScene.timeInfo
+        ? MoteScene.timeInfo(motePayload)
+        : null;
+    if (celestial) return celestial;
     const now = mstDate();
     const h = now.getUTCHours() + now.getUTCMinutes() / 60;
     if (h >= 20 || h < 5.5) return { cls: "time-night", label: "Night" };
@@ -396,9 +401,10 @@
     }
   }
 
-  function updateSceneEnvironment(weather) {
-    lastWeather = weather || null;
+  function updateSceneEnvironment(payload) {
+    lastWeather = (payload && payload.weather) || null;
     applyTimeClasses();
+    if (window.MoteScene) MoteScene.update(payload || null);
     if (currentScene === "window") renderWindowWeather();
   }
 
@@ -515,7 +521,7 @@
     const sleeping = Boolean(payload && payload.sleeping);
     updateWeather(payload);
     applyScene((payload && payload.scene) || "classic");
-    updateSceneEnvironment(payload && payload.weather);
+    updateSceneEnvironment(payload);
     const companionOn = window.MoteCompanion ? MoteCompanion.render(payload) : false;
     const holdActive = Boolean(payload && payload.mood_hold_active);
     if (holdActive && payload.active_mood) {

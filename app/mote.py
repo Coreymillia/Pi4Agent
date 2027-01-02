@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
+    from celestial import celestial_payload
     from feeds import (
         WeatherService,
         fetch_quote,
@@ -31,6 +32,7 @@ try:
     )
     from message_store import MessageStore
 except ImportError:  # when imported as app.mote
+    from .celestial import celestial_payload
     from .feeds import (
         WeatherService,
         fetch_quote,
@@ -1250,8 +1252,9 @@ class MoteEngine:
         companion_payload = companion.state_payload() if companion is not None else None
         if companion_payload and config.get("companion_enabled"):
             generating = generating or bool(companion_payload.get("thinking"))
+        payload_now = time.time()
         payload = {
-            "now": int(time.time()),
+            "now": int(payload_now),
             "local_time": datetime.now().astimezone().isoformat(timespec="seconds"),
             "sleeping": is_sleeping(config),
             "config": config,
@@ -1261,6 +1264,7 @@ class MoteEngine:
             "ready": bool(manager_status.get("ready")),
             "server_error": manager_status.get("error"),
             "weather": weather,
+            "celestial": celestial_payload(config, payload_now),
             "storage": storage,
             "active_mood": active_mood,
             "mood_hold_active": forced_mood is not None,

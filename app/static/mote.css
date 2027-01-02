@@ -1826,3 +1826,309 @@ html, body {
   color: var(--muted);
   font-size: 11px;
 }
+
+/* ---- Meadow: solar/lunar sky, time of day, weather effects ---- */
+.stage.scene-meadow .meadow-sun {
+  left: var(--sun-x, 84%);
+  top: var(--sun-y, 8%);
+  right: auto;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  transition: left 2s linear, top 2s linear, opacity 1.5s ease, background 1.5s ease, box-shadow 1.5s ease;
+}
+.stage.scene-meadow.time-dawn,
+.stage.scene-meadow.time-dawn .decor-meadow {
+  background: linear-gradient(180deg, #4d5f9e 0%, #b77994 32%, #e69a86 52%, #ffd3a6 72%, #f7e4b7 100%);
+}
+.stage.scene-meadow.time-dusk,
+.stage.scene-meadow.time-dusk .decor-meadow {
+  background: linear-gradient(180deg, #29356f 0%, #76477f 30%, #c96377 52%, #ef8e63 70%, #f8c986 82%, #f7d9a4 100%);
+}
+.stage.scene-meadow.time-night,
+.stage.scene-meadow.time-night .decor-meadow {
+  background: linear-gradient(180deg, #040b1b 0%, #08172f 38%, #102a4a 66%, #173650 82%, #1b3d45 100%);
+}
+.stage.scene-meadow .meadow-hills,
+.stage.scene-meadow .meadow-trees,
+.stage.scene-meadow .meadow-grass,
+.stage.scene-meadow .meadow-flowers {
+  transition: filter 1.5s ease;
+}
+.stage.scene-meadow.time-dawn .meadow-hills,
+.stage.scene-meadow.time-dawn .meadow-trees,
+.stage.scene-meadow.time-dawn .meadow-grass,
+.stage.scene-meadow.time-dawn .meadow-flowers {
+  filter: brightness(0.92) saturate(0.96);
+}
+.stage.scene-meadow.time-dusk .meadow-hills,
+.stage.scene-meadow.time-dusk .meadow-trees,
+.stage.scene-meadow.time-dusk .meadow-grass,
+.stage.scene-meadow.time-dusk .meadow-flowers {
+  filter: brightness(0.76) saturate(0.92) sepia(0.12);
+}
+.stage.scene-meadow.time-night .meadow-hills,
+.stage.scene-meadow.time-night .meadow-trees,
+.stage.scene-meadow.time-night .meadow-grass,
+.stage.scene-meadow.time-night .meadow-flowers {
+  filter: brightness(0.5) saturate(0.7) hue-rotate(12deg);
+}
+.stage.scene-meadow.time-day .meadow-sun {
+  background: radial-gradient(circle at 38% 35%, #fff8b8, #ffd54f 66%, #ffb52e);
+  box-shadow: 0 0 42px rgba(255, 216, 92, 0.65);
+}
+.stage.scene-meadow.time-dawn .meadow-sun {
+  background: radial-gradient(circle at 38% 35%, #fff4cc, #ffbe85 58%, #ff8f6b);
+  box-shadow: 0 0 40px rgba(255, 170, 120, 0.55);
+}
+.stage.scene-meadow.time-dusk .meadow-sun {
+  background: radial-gradient(circle at 38% 35%, #fff1b5, #ffa24d 54%, #ff5f3c);
+  box-shadow: 0 0 48px rgba(255, 115, 65, 0.58);
+}
+
+.meadow-stars {
+  position: absolute;
+  inset: 0 0 28% 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.8s ease;
+  background-image:
+    radial-gradient(1.2px 1.2px at 8% 18%, rgba(235,242,255,0.85), transparent 60%),
+    radial-gradient(1.5px 1.5px at 18% 38%, rgba(220,232,255,0.65), transparent 60%),
+    radial-gradient(1px 1px at 27% 12%, rgba(235,242,255,0.75), transparent 60%),
+    radial-gradient(1.3px 1.3px at 36% 29%, rgba(220,232,255,0.55), transparent 60%),
+    radial-gradient(1.1px 1.1px at 45% 8%, rgba(235,242,255,0.7), transparent 60%),
+    radial-gradient(1.4px 1.4px at 57% 21%, rgba(220,232,255,0.6), transparent 60%),
+    radial-gradient(1px 1px at 67% 11%, rgba(235,242,255,0.7), transparent 60%),
+    radial-gradient(1.2px 1.2px at 76% 33%, rgba(220,232,255,0.55), transparent 60%),
+    radial-gradient(1.5px 1.5px at 86% 17%, rgba(235,242,255,0.7), transparent 60%),
+    radial-gradient(1px 1px at 93% 7%, rgba(235,242,255,0.65), transparent 60%),
+    radial-gradient(1.2px 1.2px at 12% 6%, rgba(220,232,255,0.55), transparent 60%),
+    radial-gradient(1px 1px at 52% 36%, rgba(235,242,255,0.45), transparent 60%);
+}
+.stage.scene-meadow.time-night .meadow-stars { opacity: 0.85; }
+
+.meadow-moon {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  width: calc(clamp(50px, 15vmin, 96px) * var(--moon-scale, 1));
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  opacity: 0;
+  z-index: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 0 16px rgba(215, 228, 255, 0.38));
+  transition: opacity 1.8s ease, filter 1.8s ease;
+}
+.meadow-moon svg { width: 100%; height: 100%; display: block; }
+.meadow-moon-disc {
+  fill: rgba(15, 28, 52, 0.72);
+  stroke: rgba(205, 220, 245, 0.22);
+  stroke-width: 1;
+}
+.meadow-moon-lit {
+  fill: #f6f2dd;
+  filter: drop-shadow(0 0 2px rgba(255, 250, 230, 0.65));
+}
+.stage.scene-meadow.time-night .meadow-moon { opacity: 1; }
+
+/* more clouds + cloud behavior for cloudy/overcast weather */
+.meadow-clouds span {
+  transition: opacity 0.8s ease, background 0.8s ease;
+}
+.meadow-clouds span:nth-child(6) {
+  top: 27%;
+  width: clamp(42px, 11vmin, 96px);
+  opacity: 0;
+  animation-duration: 118s;
+  animation-delay: -34s;
+}
+.meadow-clouds span:nth-child(7) {
+  top: 9%;
+  width: clamp(56px, 15vmin, 128px);
+  opacity: 0;
+  animation-duration: 102s;
+  animation-delay: -88s;
+}
+.meadow-clouds span:nth-child(8) {
+  top: 35%;
+  width: clamp(30px, 8vmin, 68px);
+  opacity: 0;
+  animation-duration: 132s;
+  animation-delay: -14s;
+}
+.stage.scene-meadow.time-night .meadow-clouds span {
+  background: rgba(145, 165, 200, 0.3);
+}
+.stage.scene-meadow.weather-cloudy .meadow-clouds span:nth-child(n+6) { opacity: 0.82; }
+.stage.scene-meadow.weather-overcast .meadow-clouds span {
+  background: rgba(178, 188, 204, 0.9);
+  opacity: 0.9;
+}
+.stage.scene-meadow.weather-overcast .meadow-clouds span:nth-child(n+6) { opacity: 0.88; }
+.stage.scene-meadow.time-night.weather-overcast .meadow-clouds span {
+  background: rgba(82, 98, 130, 0.55);
+}
+.stage.scene-meadow.weather-cloudy .meadow-sun { opacity: 0.58; }
+.stage.scene-meadow.weather-overcast .meadow-sun { opacity: 0.24; }
+
+/* weather particle layers */
+.meadow-weather-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+.meadow-rain,
+.meadow-snow,
+.meadow-wind,
+.meadow-fog {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s ease;
+}
+.meadow-rain span {
+  position: absolute;
+  top: 0;
+  width: 1.5px;
+  height: clamp(10px, 2.2vmin, 18px);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(210, 230, 255, 0.05), rgba(205, 228, 255, 0.78));
+  transform: rotate(14deg);
+  animation: meadow-rain-fall linear infinite;
+  will-change: transform;
+}
+@keyframes meadow-rain-fall {
+  from { transform: translate3d(0, -12vh, 0) rotate(14deg); }
+  to { transform: translate3d(-8vw, 112vh, 0) rotate(14deg); }
+}
+.meadow-snow span {
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 0 4px rgba(235, 245, 255, 0.55);
+  animation: meadow-snow-fall linear infinite;
+  will-change: transform;
+}
+.meadow-snow span.snow-b { animation-name: meadow-snow-fall-b; }
+@keyframes meadow-snow-fall {
+  0% { transform: translate3d(0, -8vh, 0); }
+  50% { transform: translate3d(3vw, 55vh, 0); }
+  100% { transform: translate3d(-1vw, 110vh, 0); }
+}
+@keyframes meadow-snow-fall-b {
+  0% { transform: translate3d(0, -8vh, 0); }
+  50% { transform: translate3d(-3vw, 55vh, 0); }
+  100% { transform: translate3d(2vw, 110vh, 0); }
+}
+.meadow-wind span {
+  position: absolute;
+  left: 0;
+  width: clamp(40px, 10vmin, 90px);
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+  opacity: 0;
+  animation: meadow-wind-gust ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes meadow-wind-gust {
+  0% { transform: translate3d(-18vw, 0, 0) scaleX(0.7); opacity: 0; }
+  20% { opacity: 0.75; }
+  70% { opacity: 0.55; }
+  100% { transform: translate3d(118vw, -5vh, 0) scaleX(1.15); opacity: 0; }
+}
+.meadow-fog {
+  background: linear-gradient(180deg, transparent 26%, rgba(235, 242, 247, 0.24) 48%, rgba(235, 242, 247, 0.44) 74%, transparent 96%);
+  filter: blur(5px);
+  animation: meadow-fog-drift 26s ease-in-out infinite alternate;
+}
+@keyframes meadow-fog-drift {
+  from { transform: translateX(-6%); }
+  to { transform: translateX(6%); }
+}
+.stage.scene-meadow.weather-rain .meadow-rain { opacity: 0.8; }
+.stage.scene-meadow.weather-storm .meadow-rain { opacity: 1; }
+.stage.scene-meadow.weather-snow .meadow-snow { opacity: 0.92; }
+.stage.scene-meadow.weather-wind .meadow-wind { opacity: 1; }
+.stage.scene-meadow.weather-fog .meadow-fog { opacity: 1; }
+.stage.scene-meadow.weather-cloudy .meadow-clouds span,
+.stage.scene-meadow.weather-overcast .meadow-clouds span,
+.stage.scene-meadow.weather-wind .meadow-clouds span {
+  animation-play-state: running;
+}
+.stage.scene-meadow.weather-wind .meadow-clouds span { animation-duration: 46s; }
+.stage.scene-meadow.weather-wind .meadow-flowers .meadow-set span {
+  animation-play-state: running;
+  animation-duration: 1.35s;
+}
+
+/* night readability overrides */
+.stage.scene-meadow.time-night .thought-area {
+  background: rgba(235, 243, 255, 0.68);
+  border-color: rgba(190, 210, 245, 0.45);
+}
+.stage.scene-meadow.time-night .thought {
+  color: #0d2740;
+  text-shadow: none;
+}
+.stage.scene-meadow.time-night .mote-clock,
+.stage.scene-meadow.time-night .hw-stats,
+.stage.scene-meadow.time-night .guest-badge {
+  color: rgba(228, 238, 252, 0.92);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+}
+.stage.scene-meadow.time-night .weather {
+  color: #e7f1ff;
+  background: rgba(10, 22, 42, 0.5);
+  text-shadow: none;
+}
+.stage.scene-meadow.time-night .weather-icon { color: #cfe0ff; }
+.stage.scene-meadow.time-night .play-status {
+  color: #dbe9fb;
+  border-color: rgba(160, 185, 225, 0.3);
+  background: rgba(10, 22, 42, 0.55);
+}
+/* keep time-night sun hidden even when cloudy/overcast */
+.stage.scene-meadow.time-night .meadow-sun { opacity: 0; }
+.stage.scene-meadow.time-night.weather-overcast .meadow-moon { opacity: 0.42; }
+.stage.sleeping .meadow-weather-fx span,
+.stage.sleeping .meadow-weather-fx .meadow-fog {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .meadow-rain span,
+  .meadow-snow span,
+  .meadow-wind span,
+  .meadow-fog,
+  .meadow-clouds span,
+  .meadow-flowers .meadow-set span {
+    animation: none !important;
+  }
+  .stage.scene-meadow .meadow-sun,
+  .meadow-stars,
+  .meadow-moon { transition: none; }
+}
+
+/* keep clouds in front of sun/moon inside the decor layer; weather particles on top */
+.stage.scene-meadow .meadow-clouds { z-index: 2; }
+.stage.scene-meadow .meadow-weather-fx { z-index: 3; }
+/* pause weather particle animations unless that weather is active (saves Pi CPU) */
+.meadow-rain span,
+.meadow-snow span,
+.meadow-wind span,
+.meadow-fog { animation-play-state: paused; }
+.stage.scene-meadow.weather-rain .meadow-rain span,
+.stage.scene-meadow.weather-snow .meadow-snow span,
+.stage.scene-meadow.weather-wind .meadow-wind span,
+.stage.scene-meadow.weather-fog .meadow-fog { animation-play-state: running; }
+
+/* partly / mostly clear: keep sun bright; show a few extra clouds */
+.stage.scene-meadow.weather-partly .meadow-sun { opacity: 0.88; }
+.stage.scene-meadow.weather-partly .meadow-clouds span:nth-child(n+6) { opacity: 0.4; }
+/* night sun must stay hidden even when weather-partly / weather-cloudy classes apply */
+.stage.scene-meadow.time-night .meadow-sun { opacity: 0 !important; }

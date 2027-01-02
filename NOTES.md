@@ -855,3 +855,47 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   `auto_actions` incremented with `zoomies` then `look` from source `auto`;
   screenshot shows open awake eyes, no night-sleep face. Relaunched both Mote
   windows with `pet.js?v=7` / `mote.js?v=23`.
+
+### Meadow sky: real sun/time-of-day, moon phase/size, live NWS weather FX
+
+- User request: weather + time-of-day in Meadow matching real time with sun
+  setting; simple snow, cloudy clouds, rain, wind if visualizable; at night a
+  centered/visible moon showing actual real-time moon phase/size.
+- Backend `app/celestial.py` (stdlib only): NOAA fractional-year solar position
+  using configured `weather_lat`/`weather_lon` (fallback 40,-105) giving phase
+  day/dawn/dusk/night, elevation, sun progress/x/y; lunar phase from synodic
+  month anchored to 2000-01-06 18:14 UTC new moon, illumination, phase name;
+  approximate distance series (363k–405k km), angular diameter arcmin,
+  `size_scale` (~0.85–1.15), hemisphere `north`. Added `celestial` to
+  `MoteEngine.get_payload` and forwarded in guest state.
+- Frontend shared `app/static/scene_env.js` (`MoteScene`): timeInfo from
+  celestial phase (local+guest currentTimeInfo uses it; fallback fixed MST),
+  updates CSS `--sun-x/--sun-y`, `--moon-scale`, builds moon lit SVG path from
+  phase/hemisphere (crescent/gibbous/quarter/full/new; dark earthshine disc),
+  sets moon tooltip (phase/illumination/angular size), classifies NWS
+  `short_forecast` + `wind_speed` into weather classes (rain/snow/cloudy/
+  overcast/partly/fog/wind/storm; wind ≥12 mph max value or wind/breez text),
+  seeds low-count rain/snow/wind particles once.
+- HTML local+guest: Meadow decor adds stars, sun id, centered moon SVG, 8
+  clouds (3 extra hidden until cloudy), weather fx containers (rain/snow/fog/
+  wind); script scene_env.js loaded before page JS; bumped `mote.css?v=17`,
+  `mote.js?v=24`, `guest.js?v=13`, `guest.css?v=4`, `scene_env.js?v=1`.
+- CSS: time-of-day meadow sky/decor gradients (dawn warm, dusk purple/orange,
+  night navy stars), darkening filters on landscape, sun arc via vars with
+  per-phase colors, night sun hidden even under weather-partly/cloudy
+  (`opacity:0 !important` fix), moon centered top 13% with size scale/phase,
+  cloud density/grey for cloudy/overcast and faster clouds under wind, rain
+  streaks, snow particles with two sway paths, wind gust streaks + faster
+  flower sway, fog drift; weather particle animations paused unless active
+  (saves CPU); night header/weather light contrast and light thought bubble.
+- Tests: `/tmp/test_scene.js` checks weather classification (clear/rain/snow/
+  partly/overcast/mostly sunny/storm/wind parsing), moon path distinctness and
+  southern mirror, timeInfo; Python checks known new/full/quarter moon dates,
+  solar noon/midnight season dates, payload. Existing thread/companion/pixeljoy
+  /pet tests pass.
+- Mock headless renders verified day/dusk/dawn/night, partly/overcast, rain,
+  snow, wind, night rain, guest night. Live data: Mostly Clear 29°F 5 mph,
+  night (sun elev -47.1°), moon Waning Crescent 33.6% lit / 30.14′ / scale
+  0.971 at 396,333 km. Live SPI+HDMI screenshots verified night meadow: stars,
+  centered left-lit waning moon, dark clouds, sun hidden, readable header and
+  thought bubble; both Mote windows relaunched.

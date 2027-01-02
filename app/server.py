@@ -936,6 +936,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             "weather": payload.get("weather")
             if config.get("weather_enabled", True)
             else None,
+            "celestial": payload.get("celestial"),
             "state": {
                 "mood": state.get("mood"),
                 "mood_hold_until": int(state.get("mood_hold_until") or 0),
