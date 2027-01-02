@@ -362,6 +362,40 @@ with an endless, persistent quantum adventure and pauses the Cloud Companion.
   Beat generation takes ~95–105s on the Pi; chat ~57s; cadence default 3
   minutes.
 
+### Playback (Story + normal Mote stream)
+
+The local header has a **Playback** button (shows a compact ▶ on the 3.5"
+screen; full label on HDMI). Clicking it starts an old → newest playback of
+messages generated since the last time Playback was pressed; pressing it again
+stops playback and returns to live.
+
+- **Snapshot semantics:** at click time the server returns messages up to the
+  current event/message id and saves `last_playback_at`. Generation continues
+  normally in the background, but the bubble does not jump to new messages
+  during playback. Once playback reaches the snapshot end, the UI resumes live
+  streaming at the newest message automatically.
+- **Start point:** normally the timestamp of the previous Playback click
+  (messages strictly after it). If Playback has never been pressed, or the last
+  press was more than **12 hours** ago, playback falls back to the beginning of
+  the current local day (00:00) instead. State lives in
+  `data/playback_state.json` per mode (`story`/`mote`).
+- **Story mode playback:** replays archived story beats (full narration with
+  chapter/location progress strip). Story beats are archived in
+  `data/story_events.jsonl` (migrated from existing recent events on upgrade).
+- **Normal Mote playback:** replays archived thoughts old → new. **Automatic
+  playback between new thoughts is now sequential newest → oldest** (via
+  `/api/mote/messages/previous` / `/api/guest/messages/previous`), skipping
+  weather/NWS-sourced thoughts like before, instead of picking random archive
+  thoughts. New thoughts still interrupt and become the newest live message.
+- **Playback UI:** typewriter text, hold time scaled to message length,
+  `▶ PLAYBACK n/total` strip (chapter/location for story, message id/time for
+  thoughts), active button highlight, stop on second press. New events keep
+  arriving silently until playback finishes, then normal streaming continues.
+- **Endpoints:** `POST /api/playback` (`{"mode":"story|mote"}`, local only),
+  `GET /api/mote/messages/previous?before_id=`,
+  `GET /api/guest/messages/previous?before_id=`. The old `/random` endpoints
+  remain for the typing game only.
+
 ### Story mode APIs & config
 
 - `GET /api/story/state` — current story payload
@@ -723,6 +757,9 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `POST` | `/api/story/presence` | Returning visitor check-in / welcome greeting |
 | `POST` | `/api/story/mode` | Enable/disable Story mode (local admin only) |
 | `POST` | `/api/story/beat` | Queue next story beat immediately (local admin) |
+| `POST` | `/api/playback` | Snapshot messages since last playback/day start for manual playback (local only) |
+| `GET` | `/api/mote/messages/previous?before_id=` | Sequential previous thought (newest→oldest auto playback) |
+| `GET` | `/api/guest/messages/previous?before_id=` | Guest sequential previous thought |
 | `POST` | `/api/pixeljoy/scan` | Scan nearby PixelJoy BLE panels |
 | `POST` | `/api/pixeljoy/connect` | Save/connect a scanned panel (`address`, `model`, `name`) |
 | `POST` | `/api/pixeljoy/enabled` | Enable/disable PixelJoy stream (`{"enabled": true|false}`) |
@@ -758,8 +795,9 @@ Pi4Agent/
 │   ├── celestial.py       # low-precision solar position + moon phase/size
 │   ├── story.py           # Story mode director, state, journal, presence, loop
 │   ├── story_concepts.py  # curated quantum principles + strange seeds
+│   ├── playback.py        # manual snapshot playback (story beats / thoughts)
 │   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
-│   └── static/            # chat/mote/guest pages + games/pet/companion/scene_env/story_ui
+│   └── static/            # chat/mote/guest pages + games/pet/companion/scene_env/story_ui/playback_ui
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi

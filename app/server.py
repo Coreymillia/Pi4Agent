@@ -39,6 +39,7 @@ try:
     from mote import MoteEngine
     from pet import PetController
     from pixeljoy_service import PixelJoyService
+    from playback import PlaybackService
     from story import StoryService, condense_story
     from trivia import TriviaService
 except ImportError:  # when imported as app.server from the repo root
@@ -48,6 +49,7 @@ except ImportError:  # when imported as app.server from the repo root
     from .mote import MoteEngine
     from .pet import PetController
     from .pixeljoy_service import PixelJoyService
+    from .playback import PlaybackService
     from .story import StoryService, condense_story
     from .trivia import TriviaService
 
@@ -202,6 +204,7 @@ class ModelManager:
         self.companion = None
         self.pixeljoy = None
         self.story = None
+        self.playback = None
         self.pet = None
 
     # ---- game activity (pauses background AI while a game is open) -------
@@ -740,6 +743,39 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             if record is None:
                 self._send_json(404, {"error": "no archived thoughts"})
                 return
+            self._send_json(200, record)
+            return
+        if path in ("/api/mote/messages/previous", "/api/guest/messages/previous"):
+            mote = self.manager.mote
+            if mote is None:
+                self._send_json(503, {"error": "Mote is not available"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            before_id = None
+            if qs.get("before_id"):
+                try:
+                    before_id = int(qs["before_id"][0])
+                except ValueError:
+                    before_id = None
+            include_weather = qs.get("include_weather", [""])[0].lower() in (
+                "1", "true", "yes",
+            )
+            exclude = None if include_weather else ("nws", "weather")
+            record = None
+            if before_id is not None:
+                record = mote.previous_thought(before_id, exclude_sources=exclude)
+                if record is None:
+                    record = mote.latest_thought(exclude_sources=exclude)
+            else:
+                record = mote.latest_thought(exclude_sources=exclude)
+            if record is None:
+                self._send_json(404, {"error": "no archived thoughts"})
+                return
+            if path.startswith("/api/guest/"):
+                record = {
+                    key: record.get(key)
+                    for key in ("id", "ts", "mood", "source", "thought", "wonder")
+                }
             self._send_json(200, record)
             return
         if path == "/api/trivia/state":
@@ -1291,6 +1327,22 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             {"ok": True, "active": active, "games_active": self.manager.games_active()},
         )
 
+    def _handle_playback_start(self) -> None:
+        if self._is_guest_client():
+            self._send_json(403, {"error": "guest mode"})
+            return
+        playback = getattr(self.manager, "playback", None)
+        if playback is None:
+            self._send_json(503, {"error": "Playback is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        result = playback.start(body.get("mode"))
+        self._send_json(200 if result.get("ok") else 409, result)
+
     def _handle_story_mode(self) -> None:
         if self._is_guest_client():
             self._send_json(403, {"error": "guest mode"})
@@ -1681,6 +1733,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_story_chat()
         elif path == "/api/story/chat/delete":
             self._handle_story_chat_delete()
+        elif path == "/api/playback":
+            self._handle_playback_start()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -1977,6 +2031,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.pixeljoy = pixeljoy
     story = StoryService(manager, mote.state_dir)
     manager.story = story
+    playback = PlaybackService(manager, mote.state_dir)
+    manager.playback = playback
 
     def _persist_pet_auto_walk(enabled: bool) -> None:
         try:

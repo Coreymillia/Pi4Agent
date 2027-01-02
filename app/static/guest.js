@@ -477,13 +477,25 @@
     typeTimer = setTimeout(tick, 180);
   }
 
+  function fallbackPreviousEntry() {
+    if (!history.length) return null;
+    const currentIndex = history.findIndex(
+      (item) => item && item.id === currentEntryId
+    );
+    for (let i = currentIndex + 1; i < history.length; i += 1) {
+      if (history[i] && isReplayable(history[i])) return history[i];
+    }
+    const first = history.find((item) => item && isReplayable(item));
+    return first || null;
+  }
+
   async function playRandomPastThought(token) {
     if (token !== typeToken) return;
     let entry = null;
     try {
       const params = new URLSearchParams();
-      if (currentEntryId != null) params.set("exclude_id", String(currentEntryId));
-      const res = await fetch("/api/guest/messages/random?" + params.toString(), {
+      if (currentEntryId != null) params.set("before_id", String(currentEntryId));
+      const res = await fetch("/api/guest/messages/previous?" + params.toString(), {
         cache: "no-store",
       });
       if (res.ok) entry = await res.json();
@@ -491,16 +503,7 @@
       /* fall back */
     }
     if (token !== typeToken) return;
-    if (!entry) {
-      const pool = history.filter(
-        (item) => item && item.id !== currentEntryId && isReplayable(item)
-      );
-      if (pool.length) entry = pool[Math.floor(Math.random() * pool.length)];
-      else {
-        const fallback = history.filter(isReplayable);
-        if (fallback.length) entry = fallback[0];
-      }
-    }
+    if (!entry) entry = fallbackPreviousEntry();
     if (entry) playEntry(entry);
     else showPlaceholder("…");
   }

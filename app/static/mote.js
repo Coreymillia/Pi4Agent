@@ -306,31 +306,33 @@
     typeTimer = setTimeout(tick, 180);
   }
 
+  function fallbackPreviousEntry() {
+    if (!history.length) return null;
+    const currentIndex = history.findIndex(
+      (item) => item && item.id === currentEntryId
+    );
+    for (let i = currentIndex + 1; i < history.length; i += 1) {
+      if (history[i] && isReplayable(history[i])) return history[i];
+    }
+    const first = history.find((item) => item && isReplayable(item));
+    return first || null;
+  }
+
   async function playRandomPastThought(token) {
     if (token !== typeToken) return;
     let entry = null;
     try {
       const params = new URLSearchParams();
-      if (currentEntryId != null) params.set("exclude_id", String(currentEntryId));
-      const res = await fetch("/api/mote/messages/random?" + params.toString(), {
+      if (currentEntryId != null) params.set("before_id", String(currentEntryId));
+      const res = await fetch("/api/mote/messages/previous?" + params.toString(), {
         cache: "no-store",
       });
       if (res.ok) entry = await res.json();
     } catch (_) {
-      /* fall back to local recent history */
+      /* fall back to local recent history / sequential archive */
     }
     if (token !== typeToken) return;
-    if (!entry) {
-      const pool = history.filter(
-        (item) => item && item.id !== currentEntryId && isReplayable(item)
-      );
-      if (pool.length) {
-        entry = pool[Math.floor(Math.random() * pool.length)];
-      } else {
-        const fallback = history.filter(isReplayable);
-        if (fallback.length) entry = fallback[0];
-      }
-    }
+    if (!entry) entry = fallbackPreviousEntry();
     if (entry) {
       playEntry(entry);
     } else {
@@ -374,6 +376,9 @@
     const storyUiOn = window.MoteStoryUI
       ? MoteStoryUI.updateStoryUI(payload)
       : storyOn;
+    const playbackActive = Boolean(
+      window.MotePlayback && MotePlayback.isActive && MotePlayback.isActive()
+    );
     const holdActive = Boolean(payload.mood_hold_active);
     if (holdActive && payload.active_mood) {
       applyMood(payload.active_mood);
@@ -399,6 +404,11 @@
     }
 
     if (sleeping) {
+      companionWasActive = companionOn;
+      storyWasActive = storyUiOn;
+      return;
+    }
+    if (playbackActive) {
       companionWasActive = companionOn;
       storyWasActive = storyUiOn;
       return;
@@ -2309,6 +2319,30 @@
           updateMoodHoldStatus(data);
           updateCompanionStatus(data);
           updatePixelJoyUI(data);
+        },
+      });
+    }
+    if (window.MotePlayback) {
+      MotePlayback.init({
+        toast,
+        getMode: () =>
+          motePayload && motePayload.story && motePayload.story.enabled
+            ? "story"
+            : "mote",
+        applyMood,
+        onActiveChange: (active) => {
+          if (active) {
+            stopPlayback();
+            hidePlayStatus();
+          } else {
+            stopPlayback();
+            initialized = false;
+            latestTs = 0;
+            if (motePayload) syncFromPayload(motePayload);
+          }
+        },
+        onFinished: () => {
+          pollMote();
         },
       });
     }

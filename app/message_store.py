@@ -363,6 +363,63 @@ class MessageStore:
                     return rec
             return None
 
+    def previous_thought(
+        self,
+        before_id: int | None = None,
+        exclude_sources: set[str] | tuple[str, ...] | None = None,
+    ) -> dict | None:
+        """Return the newest thought older than before_id (skipping excluded sources)."""
+        before = before_id
+        for _ in range(100):
+            page = self.get_messages(before_id=before, limit=100)
+            messages = page.get("messages") or []
+            if not messages:
+                return None
+            for rec in messages:
+                if rec.get("kind") != "thought":
+                    continue
+                if exclude_sources and str(rec.get("source") or "") in exclude_sources:
+                    continue
+                if not str(rec.get("thought") or "").strip():
+                    continue
+                return rec
+            if not page.get("has_more"):
+                return None
+            ids = [int(r["id"]) for r in messages if isinstance(r.get("id"), int)]
+            if not ids:
+                return None
+            before = min(ids)
+            if before <= 1:
+                return None
+        return None
+
+    def latest_thought(
+        self, exclude_sources: set[str] | tuple[str, ...] | None = None
+    ) -> dict | None:
+        before = None
+        for _ in range(100):
+            page = self.get_messages(before_id=before, limit=100)
+            messages = page.get("messages") or []
+            if not messages:
+                return None
+            for rec in messages:
+                if rec.get("kind") != "thought":
+                    continue
+                if exclude_sources and str(rec.get("source") or "") in exclude_sources:
+                    continue
+                if not str(rec.get("thought") or "").strip():
+                    continue
+                return rec
+            if not page.get("has_more"):
+                return None
+            ids = [int(r["id"]) for r in messages if isinstance(r.get("id"), int)]
+            if not ids:
+                return None
+            before = min(ids)
+            if before <= 1:
+                return None
+        return None
+
     def get_messages(
         self, before_id: int | None = None, limit: int = 100, kind: str | None = None
     ) -> dict:

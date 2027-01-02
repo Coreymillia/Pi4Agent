@@ -236,6 +236,9 @@
 
   async function setStoryMode(enabled) {
     try {
+      if (window.MotePlayback && MotePlayback.isActive && MotePlayback.isActive()) {
+        MotePlayback.stop();
+      }
       const res = await fetch("/api/story/mode", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

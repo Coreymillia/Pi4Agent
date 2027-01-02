@@ -384,6 +384,7 @@ class StoryService:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.state_path = self.state_dir / "story_state.json"
         self.journal_path = self.state_dir / "story_journal.jsonl"
+        self.events_path = self.state_dir / "story_events.jsonl"
         self.presence_path = self.state_dir / "story_presence.json"
         self._lock = threading.RLock()
         self._presence_lock = threading.RLock()
@@ -395,6 +396,7 @@ class StoryService:
         self._sanitize_state()
         with self._lock:
             self._save_locked()
+        self._migrate_events_file()
 
     # ---- persistence / config ------------------------------------------
 
@@ -475,6 +477,65 @@ class StoryService:
                 os.fsync(fh.fileno())
         except OSError as exc:
             log(f"story: failed to append journal: {exc}")
+
+    def _append_event_file(self, event: dict) -> None:
+        try:
+            self.events_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.events_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(event, ensure_ascii=True) + "\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+        except OSError as exc:
+            log(f"story: failed to append event archive: {exc}")
+
+    def _migrate_events_file(self) -> None:
+        try:
+            if self.events_path.exists() and self.events_path.stat().st_size > 0:
+                return
+        except OSError:
+            pass
+        with self._lock:
+            events = copy.deepcopy(self.state.get("recent_events") or [])
+        for event in events:
+            if isinstance(event, dict) and event.get("story"):
+                self._append_event_file(event)
+
+    def latest_event_id(self) -> int:
+        with self._lock:
+            events = self.state.get("recent_events") or []
+            ids = [int(ev.get("id") or 0) for ev in events if isinstance(ev, dict)]
+            return max(ids) if ids else 0
+
+    def playback_events(self, start_ts: float, boundary_id: int | None = None) -> list[dict]:
+        events: list[dict] = []
+        try:
+            with self.events_path.open("r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        item = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(item, dict):
+                        continue
+                    try:
+                        ts = float(item.get("ts") or 0)
+                        eid = int(item.get("id") or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    if ts <= start_ts:
+                        continue
+                    if boundary_id is not None and eid > boundary_id:
+                        continue
+                    if not str(item.get("story") or "").strip():
+                        continue
+                    events.append(item)
+        except OSError:
+            pass
+        events.sort(key=lambda ev: (int(ev.get("ts") or 0), int(ev.get("id") or 0)))
+        return events
 
     # ---- public API ----------------------------------------------------
 
@@ -1263,6 +1324,7 @@ class StoryService:
             state["recent_events"] = events[-MAX_RECENT_EVENTS:]
             state["updated_at"] = int(now)
             self._save_locked()
+            self._append_event_file(event)
 
         pixeljoy = getattr(self.manager, "pixeljoy", None)
         if pixeljoy is not None:

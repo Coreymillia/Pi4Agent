@@ -1178,6 +1178,20 @@ class MoteEngine:
             exclude_sources=exclude_sources,
         )
 
+    def previous_thought(
+        self,
+        before_id: int | None = None,
+        exclude_sources: set[str] | tuple[str, ...] | None = None,
+    ) -> dict | None:
+        return self.messages.previous_thought(
+            before_id=before_id, exclude_sources=exclude_sources
+        )
+
+    def latest_thought(
+        self, exclude_sources: set[str] | tuple[str, ...] | None = None
+    ) -> dict | None:
+        return self.messages.latest_thought(exclude_sources=exclude_sources)
+
     def append_chat_message(self, role: str, content: str) -> int:
         return self.messages.append(
             {

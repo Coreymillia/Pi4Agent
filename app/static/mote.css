@@ -2483,3 +2483,22 @@ html, body {
 .stage.story-mode.scene-meadow .scene {
   padding-top: clamp(56px, 16vh, 84px);
 }
+
+/* ---- manual playback header button / strip ---- */
+.playback-btn .playback-short { display: none; }
+.playback-btn.active { border-color: rgba(255, 207, 120, 0.8); box-shadow: 0 0 0 1px rgba(255, 207, 120, 0.25); }
+.stage.playback-active .story-strip:not(.playback-strip) { opacity: 0; visibility: hidden; }
+.playback-strip {
+  background: rgba(8, 14, 24, 0.86);
+  border-color: rgba(255, 207, 120, 0.55);
+  color: #ffe7b8;
+  z-index: 7;
+}
+.stage.playback-active .playback-strip { opacity: 1; visibility: visible; }
+@media (max-width: 520px) {
+  .playback-btn .playback-long { display: none; }
+  .playback-btn .playback-short { display: inline; }
+  .corner-controls { gap: 3px; }
+  .corner-btn { padding: 5px 6px; font-size: 10px; min-height: 29px; }
+  .hw-stats { font-size: 8.5px; }
+}

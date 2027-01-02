@@ -1002,3 +1002,65 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   existing thread/companion/pixeljoy/pet/scene tests pass. Mock headless panels
   verified at 480×320/800×480 and guest; live SPI screenshot verified story
   strip, bubble, awake Mote, compact header.
+
+### Phase 2 start — manual playback + sequential auto playback
+
+- User asked to start Phase 2 and specified playback:
+  - Header Playback selection plays messages from last local playback click up
+    to the current snapshot, old→new; generation continues but display does not
+    jump to new messages during playback; after playback resumes live.
+  - If last playback is too old/never, start at a set point — beginning of the
+    current local day.
+  - Normal automatic playback between generated messages should no longer be
+    random; it should read archived thoughts newest→oldest until a new message
+    arrives. Manual playback old→new, auto playback new→old.
+- Backend:
+  - `app/message_store.py`: added `previous_thought(before_id, exclude_sources)`
+    and `latest_thought(exclude_sources)` using paged reverse reads.
+  - `app/story.py`: added `story_events.jsonl` archive, migration from
+    `recent_events` when the file is missing, append per beat, `latest_event_id`,
+    `playback_events(start_ts, boundary_id)`.
+  - `app/playback.py` `PlaybackService`: per-mode persisted
+    `playback_state.json` (`last_playback_at`); start = last click if within
+    `PLAYBACK_MAX_LOOKBACK_SECONDS=12h`, else local day start; captures snapshot
+    boundary id; story events normalized from archive, mote events collected
+    backward from archive up to boundary and reversed old→new (cap 500); updates
+    last_playback_at when button is hit; returns `events`, `used_day_start`,
+    `start_ts`, boundary. MoteEngine wrappers added.
+  - Server: `POST /api/playback` local-only; GET
+    `/api/mote/messages/previous` + `/api/guest/messages/previous` (wrap to
+    latest when no older); existing `/random` endpoints kept for typing game;
+    PlaybackService created in main.
+- Frontend:
+  - New `app/static/playback_ui.js`: header Playback button (full label on
+    HDMI, compact ▶ under 520px), `POST /api/playback` with current mode
+    (`story` if Story mode on else `mote`), snapshot playback queue old→new,
+    typewriter + scaled hold, `▶ PLAYBACK n/total` strip (story chapter/location
+    or thought #id/time), progress preserved while new events arrive, second
+    click stops and resumes live, finish calls poll/sync. Page JS skips normal
+    bubble updates while playback active; onActiveChange stops/resets live
+    playback; Story mode toggle stops playback.
+  - Local+guest auto playback `playRandomPastThought` now fetches
+    `/api/(mote|guest)/messages/previous?before_id=` and falls back sequentially
+    through the history array newest→oldest (no random); typing game retains
+    `/random`.
+  - HTML: local Playback button + playback strip + playback_ui.js; bumped
+    `mote.css?v=23`, `mote.js?v=26`, `guest.js?v=15`,
+    `story_ui.js?v=2`, `playback_ui.js?v=1`; compact header CSS keeps 7 buttons
+    + stats fitting on 480px.
+- Tests: `/tmp/test_playback.py` covers sequential previous/latest skipping
+  weather/chat, story event archive/playback filtering, PlaybackService story
+  old→new and last-click incremental + 12h day-start fallback, mote playback
+  old→new/incremental, story-disabled error; all existing story/thread/
+  companion/pixeljoy/pet/scene tests pass. Mock headless playback screenshot on
+  480×320 verified compact ▶ header, playback strip, bubble, stats fit.
+- Live verification: deployed/restarted; story events archive size 7.7KB
+  (7 beats at test time, later story reached ch.2 A Door Made of Tomorrow /
+  The Hall of Frozen Chances); previous local/guest endpoints returned correct
+  older thought; `POST /api/playback mode=mote` returned 348 archived thoughts
+  ascending id 1→348 with day-start fallback; story playback returned 7 story
+  events ascending; playback state reset afterward so user's first playback
+  starts from day start. Both Mote windows relaunched (`playback_ui.js?v=1`,
+  `mote.js?v=26`, `mote.css?v=23`).
+- Phase 2 continues: playback is in; richer branch/timeline visualizations and
+  story-specific visual backdrops remain future options.
