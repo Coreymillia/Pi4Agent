@@ -2851,16 +2851,52 @@ html, body {
 
 /* ---- Story panel: timeline branches + chapter reader ---- */
 .story-branch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
   padding: 8px 10px;
   border-radius: 9px;
   border: 1px solid rgba(120, 140, 165, 0.2);
   background: #0c121a;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
+.story-branch-card:hover { border-color: rgba(var(--mood-rgb), 0.45); }
 .story-branch-card.active {
   border-color: rgba(var(--mood-rgb), 0.55);
   background: rgba(var(--mood-rgb), 0.09);
 }
 .story-branch-card.behind { opacity: 0.72; }
+.story-branch-card.ghost {
+  border-style: dashed;
+  border-color: rgba(190, 150, 255, 0.3);
+  background: #0d1019;
+  opacity: 0.86;
+}
+.story-branch-card.ghost:hover { border-color: rgba(190, 150, 255, 0.55); }
+.story-branch-card.selected {
+  border-color: rgba(var(--mood-rgb), 0.78);
+  box-shadow: 0 0 0 1px rgba(var(--mood-rgb), 0.22);
+  opacity: 1;
+}
+.story-branch-card.ghost.selected {
+  border-color: rgba(190, 150, 255, 0.78);
+  box-shadow: 0 0 0 1px rgba(190, 150, 255, 0.22);
+}
+.story-branch-hint {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.story-branch-meta {
+  color: #a9a6c9;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
 .story-branch-head {
   display: flex;
   justify-content: space-between;
@@ -2934,6 +2970,13 @@ html, body {
   background: #0f151e;
 }
 .story-timeline-event + .story-timeline-event { margin-top: 6px; }
+.story-branch-meta-list {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px dashed rgba(190, 150, 255, 0.24);
+  background: rgba(190, 150, 255, 0.04);
+}
 .story-alternate-note {
   margin-top: 6px;
   padding: 7px 9px;

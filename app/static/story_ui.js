@@ -12,6 +12,8 @@
   let journalEntries = [];
   let chaptersData = null;
   let selectedChapter = null;
+  let selectedBranch = null;
+  let lastActiveBranch = null;
   let activeTab = "journal";
   let lastJournalCount = -1;
   let lastChaptersSig = "";
@@ -189,9 +191,16 @@
     );
     addListSection(els.worldView, "Decisions Mote has made", decisions);
     const timelines = (story.timelines || []).map(
-      (t) => `${t.label || t.id || "branch"} — ${t.status || ""}${t.note ? ` · ${t.note}` : ""}`
+      (t) =>
+        `${t.label || t.id || "branch"} — ${
+          t.kind === "ghost" ? "ghost branch" : t.status || "branch"
+        }${t.fork_chapter ? ` · forked ch. ${t.fork_chapter}` : ""}${
+          t.fork_location ? ` at ${t.fork_location}` : ""
+        }${t.echo_count ? ` · echoed ${t.echo_count}×` : ""}${
+          t.alternate_story || t.note ? ` · ${t.alternate_story || t.note}` : ""
+        }`
     );
-    addListSection(els.worldView, "Timelines", timelines);
+    addListSection(els.worldView, "Timelines & ghost branches", timelines);
     const alternates = (story.alternate_versions || []).map(
       (a) => `Ch ${a.chapter || "?"} · ${a.note || ""}`
     );
@@ -221,6 +230,10 @@
     if (ev.choice) parts.push(`Choice: ${ev.choice}`);
     if (ev.next_plan) parts.push(`Next: ${ev.next_plan}`);
     if (ev.style) parts.push(`Flavor: ${ev.style}`);
+    if (ev.resolved_mystery) parts.push(`Resolved: ${ev.resolved_mystery}`);
+    if (ev.echo_choice) parts.push(`Echoed choice: ${ev.echo_choice}`);
+    if (ev.echo_branch) parts.push(`Echoed branch: ${ev.echo_branch}`);
+    if (ev.fork_branch) parts.push(`Forked: ${ev.fork_branch}`);
     return parts.join(" · ");
   }
 
@@ -235,23 +248,148 @@
       els.timelineView.appendChild(el("div", "story-empty", "No chapters yet."));
       return;
     }
-    const timelines = Array.isArray(chaptersData.timelines) ? chaptersData.timelines : [];
-    if (timelines.length) {
+    const branches = Array.isArray(chaptersData.branches)
+      ? chaptersData.branches
+      : Array.isArray(chaptersData.timelines)
+      ? chaptersData.timelines
+      : [];
+    if (branches.length) {
+      const active =
+        branches.find((b) => b.status === "active" && b.kind !== "ghost") ||
+        branches.find((b) => b.status === "active") ||
+        branches[branches.length - 1];
+      if (
+        active &&
+        lastActiveBranch &&
+        selectedBranch === lastActiveBranch &&
+        active.id !== lastActiveBranch
+      ) {
+        selectedBranch = active.id;
+      }
+      if (selectedBranch == null || !branches.some((b) => b.id === selectedBranch)) {
+        selectedBranch = active ? active.id : null;
+      }
+      lastActiveBranch = active ? active.id : lastActiveBranch;
+
       const section = el("section", "story-world-section story-timeline-branches");
       section.appendChild(el("h3", "story-section-title", "Timeline branches"));
-      for (const tl of timelines) {
-        const card = el(
+      section.appendChild(
+        el(
           "div",
-          `story-branch-card ${tl.status === "active" ? "active" : "behind"}`
-        );
+          "story-branch-hint",
+          "Tap a branch to read its history. Ghost branches are paths Mote did not take."
+        )
+      );
+      for (const tl of branches) {
+        const isSelected = tl.id === selectedBranch;
+        const kindClass =
+          tl.kind === "ghost" ? "ghost" : tl.status === "active" ? "active" : "behind";
+        const card = el("button", `story-branch-card ${kindClass}${isSelected ? " selected" : ""}`, "");
+        card.type = "button";
         const head = el("div", "story-branch-head");
         head.appendChild(el("strong", null, tl.label || tl.id || "branch"));
-        head.appendChild(el("span", "story-branch-status", tl.status || ""));
+        head.appendChild(
+          el(
+            "span",
+            "story-branch-status",
+            tl.kind === "ghost"
+              ? `ghost${tl.echo_count ? ` · echoed ${tl.echo_count}×` : ""}`
+              : tl.status || "branch"
+          )
+        );
         card.appendChild(head);
-        if (tl.note) card.appendChild(el("div", "story-branch-note", tl.note));
+        if (tl.kind === "ghost") {
+          card.appendChild(
+            el(
+              "div",
+              "story-branch-meta",
+              `Forked CH ${tl.fork_chapter || "?"}${
+                tl.fork_location ? ` · ${tl.fork_location}` : ""
+              }${tl.fork_concept_name ? ` · ${tl.fork_concept_name}` : ""}`
+            )
+          );
+          card.appendChild(
+            el("div", "story-branch-note", tl.alternate_story || tl.alternate_outcome || tl.note || "")
+          );
+        } else if (tl.note) {
+          card.appendChild(el("div", "story-branch-note", tl.note));
+        }
+        card.addEventListener("click", () => {
+          selectedBranch = tl.id;
+          renderTimeline();
+        });
         section.appendChild(card);
       }
       els.timelineView.appendChild(section);
+
+      const chosenBranch = branches.find((b) => b.id === selectedBranch);
+      if (chosenBranch) {
+        const branchReader = el("section", "story-world-section story-branch-reader");
+        branchReader.appendChild(
+          el(
+            "h3",
+            "story-section-title",
+            `Branch reader — ${chosenBranch.label || chosenBranch.id || "branch"}`
+          )
+        );
+        const facts = [];
+        facts.push(
+          chosenBranch.kind === "ghost"
+            ? "Kind: ghost branch (a path not taken)"
+            : `Kind: main timeline · ${chosenBranch.status || "branch"}`
+        );
+        if (chosenBranch.parent) facts.push(`Parent timeline: ${chosenBranch.parent}`);
+        if (chosenBranch.fork_chapter) {
+          facts.push(
+            `Forked: CH ${chosenBranch.fork_chapter}${
+              chosenBranch.fork_beat ? ` · beat #${chosenBranch.fork_beat}` : ""
+            }${chosenBranch.fork_location ? ` · ${chosenBranch.fork_location}` : ""}`
+          );
+        }
+        if (chosenBranch.choice) facts.push(`Original choice: ${chosenBranch.choice}`);
+        if (chosenBranch.alternate_choice) {
+          facts.push(`Alternate choice: ${chosenBranch.alternate_choice}`);
+        }
+        if (chosenBranch.alternate_outcome || chosenBranch.alternate_story) {
+          facts.push(
+            `Alternate outcome: ${chosenBranch.alternate_outcome || chosenBranch.alternate_story}`
+          );
+        }
+        if (chosenBranch.consequence) facts.push(`Consequence: ${chosenBranch.consequence}`);
+        if (Array.isArray(chosenBranch.echoes) && chosenBranch.echoes.length) {
+          facts.push(
+            `Echoed into main story: ${chosenBranch.echoes
+              .map((e) => `CH ${e.chapter || "?"} #${e.event_id || "?"}`)
+              .join(", ")}`
+          );
+        }
+        const metaList = el("ul", "story-world-list story-branch-meta-list");
+        for (const fact of facts) metaList.appendChild(el("li", null, fact));
+        branchReader.appendChild(metaList);
+        const branchEvents = Array.isArray(chosenBranch.events) ? chosenBranch.events : [];
+        if (!branchEvents.length) {
+          branchReader.appendChild(
+            el("div", "story-empty", "No recorded beats in this branch yet.")
+          );
+        }
+        for (const ev of branchEvents) {
+          const card = el("article", "story-timeline-event");
+          card.appendChild(
+            el(
+              "div",
+              "story-journal-head",
+              `#${ev.id || "?"} · ${fmtWhen(ev.ts)} · ${ev.location || ""} · ${
+                ev.concept_name || ""
+              }`
+            )
+          );
+          card.appendChild(el("p", "story-journal-body", ev.story || ""));
+          const meta = chapterReaderText(ev);
+          if (meta) card.appendChild(el("div", "story-journal-concept", meta));
+          branchReader.appendChild(card);
+        }
+        els.timelineView.appendChild(branchReader);
+      }
     }
     const alternates = Array.isArray(chaptersData.alternate_versions)
       ? chaptersData.alternate_versions
@@ -329,7 +467,10 @@
       const res = await fetch("/api/story/chapters", { cache: "no-store" });
       if (res.ok) {
         chaptersData = await res.json();
-        lastChaptersSig = `${chaptersData.current_chapter || 0}:${(chaptersData.chapters || []).reduce((n, c) => n + (c.events || []).length, 0)}`;
+        const branchSig = (chaptersData.branches || chaptersData.timelines || [])
+          .map((b) => `${b.id || ""}:${b.echo_count || 0}:${(b.events || []).length}`)
+          .join(",");
+        lastChaptersSig = `${chaptersData.current_chapter || 0}:${(chaptersData.chapters || []).reduce((n, c) => n + (c.events || []).length, 0)}:${branchSig}`;
       }
     } catch (_) {
       /* ignore */

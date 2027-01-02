@@ -1113,3 +1113,46 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   resolved_mysteries, and echo_choice; story reached 13 beats, ch.3 The Weather
   Between Atoms / The Branching Archive. Existing live state will accumulate
   resolved mysteries/consequences as new beats generate.
+
+### Deeper branch consequences + timeline history
+
+- Director (`app/story.py`):
+  - Ghost branch creation: on non-opening beats (always decision/complication,
+    else ~32% chance when not echoing a branch), planner builds a ghost fork
+    with parent universe, fork chapter/beat/location/concept, original choice,
+    alternate choice (other CHOICE_SEED), generated alternate story/outcome
+    template, fork event history; `fork_branch` commit assigns
+    `Ghost-Q-{chapter}-{beat}`, stores branch in `timelines` (`kind='ghost'`,
+    `status='ghost'`, `events=[fork event]`), appends a compatibility
+    alternate version with `branch_id`, and adds `fork_branch` to the beat
+    event. Timeline cap 16 preserves active branch; sanitize keeps active.
+  - Ghost branch leakage: if ghost branches exist, planner chooses a branch
+    not echoed in the previous chapter (always on decision/complication, else
+    ~24%) and clears echo_choice; prompt injects "Ghost branch leakage: in
+    another timeline (label, where ...)" plus alternate outcome and asks for a
+    trace to intrude. Commit increments `echo_count`, sets `last_echo_chapter`,
+    stores summary as branch `consequence` (first echo) and in `echoes`
+    (last 6), and event records `echo_branch`.
+  - Natural choice phrasing: added `choice_sentence()`; prompts/echo/leakage/
+    journal no longer produce "Mote decides to steps..." / "chose to Mote..." /
+    "chose to refuses..." grammar. Fixed alt story template capitalization.
+  - `/api/story/chapters` now returns `branches`: each timeline enriched with
+    `kind` and its `events` (main branches filter archived events by universe;
+    ghost branches use stored fork events), plus chapters/timelines/alternates.
+- UI (`story_ui.js`, `mote.css`, local+guest HTML):
+  - Timeline tab branch cards are clickable buttons: active/behind main
+    branches and dashed ghost branches (ghost/echo count, fork chapter,
+    location, concept, alternate story). Added selected branch state, auto-
+    follow active branch, and high-contrast selected styling (ghost purple).
+  - Branch reader section: kind, parent, fork chapter/beat/location, original
+    choice, alternate choice, alternate outcome, consequence, echoed-into
+    links, and branch event history cards (uses chapterReaderText with
+    resolved/echo/fork meta). Chapter reader remains below; World tab timelines
+    show ghost/fork/echo info.
+  - Assets bumped `mote.css?v=25`, `story_ui.js?v=4`; mock `/api/story/chapters`
+    updated with branches and ghost-event fixture.
+- Tests: `test_story.py` now asserts ghost fork creation/storage, chapters
+  branch payload events, ghost echo prompt leakage + natural phrasing, branch
+  consequence/echo history, and event echo_branch. All story/playback/thread/
+  companion/pixeljoy/pet/scene tests pass. Headless mock screenshots verified
+  timeline branch cards + ghost branch reader at 800×480/800×1200.

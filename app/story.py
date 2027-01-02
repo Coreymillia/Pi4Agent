@@ -212,6 +212,27 @@ DEFAULT_STORY_STATE = {
 }
 
 
+def choice_action(text: str) -> str:
+    phrase = clean_ascii(str(text or "").strip(), 100)
+    phrase = re.sub(
+        r"^(?:mote\s+)?(?:decides to\s+|chose to\s+|chose\s+)",
+        "",
+        phrase,
+        flags=re.IGNORECASE,
+    )
+    phrase = re.sub(r"^mote\s+", "", phrase, flags=re.IGNORECASE)
+    return phrase.strip()
+
+
+def choice_sentence(text: str) -> str:
+    phrase = clean_ascii(str(text or "").strip(), 110)
+    if not phrase:
+        return "Mote makes a choice"
+    if re.match(r"^(mote|i)\b", phrase, flags=re.IGNORECASE):
+        return phrase
+    return "Mote chooses to " + phrase
+
+
 def parse_story_reply(content: str) -> dict:
     raw = str(content or "").replace("\r\n", "\n").replace("\r", "\n")
     fields = {"STORY": "", "JOURNAL": "", "CHOICE": "", "NEXT": ""}
@@ -452,6 +473,20 @@ class StoryService:
             s["plan"] = defaults["plan"]
         if not isinstance(s.get("timelines"), list) or not s["timelines"]:
             s["timelines"] = copy.deepcopy(defaults["timelines"])
+        clean_timelines = []
+        for item in s.get("timelines") or []:
+            if not isinstance(item, dict):
+                continue
+            branch = dict(item)
+            branch["kind"] = str(branch.get("kind") or "main")
+            branch["status"] = str(branch.get("status") or "behind")
+            clean_timelines.append(branch)
+        if len(clean_timelines) > MAX_TIMELINES:
+            active = [t for t in clean_timelines if t.get("status") == "active"]
+            others = [t for t in clean_timelines if t not in active]
+            keep = max(0, MAX_TIMELINES - len(active))
+            clean_timelines = (others[-keep:] if keep else []) + active
+        s["timelines"] = clean_timelines
         for key in (
             "recent_events", "characters", "inventory", "discoveries", "mysteries",
             "resolved_mysteries", "decisions", "alternate_versions", "future_hooks",
@@ -600,6 +635,7 @@ class StoryService:
         with self._lock:
             state = copy.deepcopy(self.state)
         events_by_chapter: dict[int, list[dict]] = {}
+        raw_events: list[dict] = []
         try:
             with self.events_path.open("r", encoding="utf-8", errors="replace") as fh:
                 for line in fh:
@@ -616,6 +652,7 @@ class StoryService:
                         chapter = int(event.get("chapter") or 1)
                     except (TypeError, ValueError):
                         chapter = 1
+                    raw_events.append(event)
                     events_by_chapter.setdefault(chapter, []).append(event)
         except OSError:
             pass
@@ -634,6 +671,7 @@ class StoryService:
             | ({current_chapter} if current_chapter else set())
         )
         chapters = []
+        all_slim: list[dict] = []
         for number in chapter_numbers:
             events = sorted(
                 events_by_chapter.get(number, []),
@@ -653,23 +691,27 @@ class StoryService:
                 summary = str(events[0].get("summary") or "")
             slim_events = []
             for ev in events:
-                slim_events.append(
-                    {
-                        "id": int(ev.get("id") or 0),
-                        "ts": int(ev.get("ts") or 0),
-                        "chapter": number,
-                        "chapter_title": ev.get("chapter_title") or title,
-                        "location": ev.get("location") or "",
-                        "universe": ev.get("universe") or "",
-                        "concept_id": ev.get("concept_id") or "",
-                        "concept_name": ev.get("concept_name") or ev.get("quantum_condition") or "",
-                        "kind": ev.get("kind") or "",
-                        "story": ev.get("story") or "",
-                        "choice": ev.get("choice") or "",
-                        "next_plan": ev.get("next_plan") or "",
-                        "style": ev.get("style") or "",
-                    }
-                )
+                slim = {
+                    "id": int(ev.get("id") or 0),
+                    "ts": int(ev.get("ts") or 0),
+                    "chapter": number,
+                    "chapter_title": ev.get("chapter_title") or title,
+                    "location": ev.get("location") or "",
+                    "universe": ev.get("universe") or "",
+                    "concept_id": ev.get("concept_id") or "",
+                    "concept_name": ev.get("concept_name") or ev.get("quantum_condition") or "",
+                    "kind": ev.get("kind") or "",
+                    "story": ev.get("story") or "",
+                    "choice": ev.get("choice") or "",
+                    "next_plan": ev.get("next_plan") or "",
+                    "style": ev.get("style") or "",
+                    "echo_choice": ev.get("echo_choice") or "",
+                    "echo_branch": ev.get("echo_branch") or "",
+                    "fork_branch": ev.get("fork_branch") or "",
+                    "resolved_mystery": ev.get("resolved_mystery") or "",
+                }
+                slim_events.append(slim)
+                all_slim.append(slim)
             chapters.append(
                 {
                     "chapter": number,
@@ -678,12 +720,54 @@ class StoryService:
                     "current": number == current_chapter,
                     "events": slim_events,
                     "alternates": [
-                        alt for alt in alternates if int(alt.get("chapter") or 0) == number
+                        alt for alt in alternates
+                        if int(alt.get("chapter") or 0) == number
                     ],
                 }
             )
+        branches = []
+        for item in state.get("timelines") or []:
+            if not isinstance(item, dict):
+                continue
+            branch = copy.deepcopy(item)
+            kind = str(branch.get("kind") or "main")
+            branch["kind"] = kind
+            if kind == "ghost":
+                branch_events = []
+                for raw in branch.get("events") or []:
+                    if not isinstance(raw, dict):
+                        continue
+                    branch_events.append(
+                        {
+                            "id": int(raw.get("id") or 0),
+                            "ts": int(raw.get("ts") or branch.get("ts") or 0),
+                            "chapter": int(raw.get("chapter") or branch.get("fork_chapter") or 1),
+                            "chapter_title": raw.get("chapter_title") or "",
+                            "location": raw.get("location") or branch.get("fork_location") or "",
+                            "universe": raw.get("universe") or branch.get("id") or "",
+                            "concept_id": raw.get("concept_id") or branch.get("fork_concept_id") or "",
+                            "concept_name": raw.get("concept_name") or branch.get("fork_concept_name") or "",
+                            "kind": raw.get("kind") or "fork",
+                            "story": raw.get("story") or branch.get("alternate_story") or "",
+                            "choice": raw.get("choice") or branch.get("alternate_choice") or "",
+                            "next_plan": raw.get("next_plan") or "",
+                            "style": raw.get("style") or "",
+                            "fork_of_event": int(raw.get("fork_of_event") or branch.get("fork_beat") or 0),
+                        }
+                    )
+                branch["events"] = sorted(
+                    branch_events,
+                    key=lambda ev: (int(ev.get("ts") or 0), int(ev.get("id") or 0)),
+                )
+            else:
+                branch["events"] = [
+                    ev for ev in all_slim
+                    if str(ev.get("universe") or "") == str(branch.get("id") or "")
+                ]
+            branches.append(branch)
         return {
             "chapters": chapters,
+            "branches": branches,
             "current_chapter": current_chapter,
             "timelines": state.get("timelines", []),
             "alternate_versions": alternates,
@@ -936,8 +1020,14 @@ class StoryService:
         if plan.get("echo_choice"):
             echo = plan["echo_choice"]
             beat_bits.append(
-                f"Consequence of an earlier choice: Mote once chose to {echo.get('choice')}; "
+                f"Consequence of an earlier choice: {choice_sentence(echo.get('choice'))}; "
                 "show what that causes now."
+            )
+        if plan.get("echo_branch"):
+            eb = plan["echo_branch"]
+            beat_bits.append(
+                f"Ghost branch leakage: in another timeline ({eb.get('label') or eb.get('id')}, where {choice_sentence(eb.get('alternate_choice'))}), "
+                f"{eb.get('alternate_outcome') or eb.get('alternate_story') or ''} Let a small trace of that branch intrude on this beat."
             )
         lines = [
             "You are Mote, a curious explorer in a strange quantum world. Write ONLY two "
@@ -949,7 +1039,7 @@ class StoryService:
             "",
             world,
             " ".join(beat_bits),
-            f"Mote decides to {plan['choice_seed'].lower()}.",
+            f"Choice Mote makes: {choice_sentence(plan['choice_seed'])}.",
             "Narration flavor: " + str(plan.get("style") or "a quiet strange detail") + ".",
             "Continue the story with what happens now. Use fresh concrete images; write only the narration:",
         ]
@@ -983,7 +1073,7 @@ class StoryService:
             templates = [
                 f"I keep thinking about {focus}. {location} does not feel finished yet, and I am not sure whether I am brave or only curious.",
                 f"I did not say this out loud, but {focus} made me wonder whether I will recognize myself on the way back.",
-                f"My hands are still cold from {location}. I chose to {choice}, and I think part of me stayed behind to watch what happened next.",
+                f"My hands are still cold from {location}. I remember the choice: {choice_sentence(choice)}. I think part of me stayed behind to watch what happened next.",
                 f"Something about {focus} reminded me of a door I have not found yet. I am writing it down before the feeling settles.",
             ]
         seed_index = (int(self.state.get("total_beats") or 0) + int(self.state.get("journal_count") or 0)) % len(templates)
@@ -1070,7 +1160,13 @@ class StoryService:
                     "id": universe,
                     "label": universe,
                     "status": "active",
+                    "kind": "main",
+                    "parent": state.get("universe") or "",
+                    "fork_chapter": chapter,
+                    "fork_beat": int(state.get("total_beats") or 0) + 1,
+                    "fork_location": prev_location,
                     "note": f"Opened after leaving {prev_location}",
+                    "created_chapter": chapter,
                 }
             elif chapter_beat_count == 0 or random.random() < 0.16:
                 location = _pick_location(state, avoid=location)
@@ -1178,6 +1274,58 @@ class StoryService:
                     resolve_mystery = copy.deepcopy(random.choice(old_enough or mysteries))
                     new_mystery = None
 
+        fork_branch = None
+        echo_branch = None
+        if not opening:
+            ghost_branches = [
+                item for item in (state.get("timelines") or [])
+                if isinstance(item, dict) and item.get("kind") == "ghost"
+            ]
+            if ghost_branches and (
+                kind in ("decision", "complication") or random.random() < 0.24
+            ):
+                fresh = [
+                    item for item in ghost_branches
+                    if int(item.get("last_echo_chapter") or 0) < chapter - 1
+                ]
+                echo_branch = copy.deepcopy(random.choice(fresh or ghost_branches))
+                echo_choice = None
+            elif kind in ("decision", "complication") or random.random() < 0.32:
+                alt_options = [
+                    item for item in CHOICE_SEEDS.get(kind, CHOICE_SEEDS["explore"])
+                    if item != choice_seed
+                ] or CHOICE_SEEDS["explore"]
+                alt_choice = random.choice(alt_options)
+                alt_sentence = choice_sentence(alt_choice)
+                object_hint = new_object or random.choice(concept["objects"])
+                object_cap = str(object_hint)[:1].upper() + str(object_hint)[1:]
+                location_cap = str(location)[:1].upper() + str(location)[1:]
+                branch_templates = [
+                    f"In a branch where {alt_sentence}, {location} folded into a room with no doors. {object_cap} is still there, waiting.",
+                    f"In another branch, {alt_sentence} and never saw {manifestation} again. The sky there is a different color.",
+                    f"Somewhere adjacent, {alt_sentence}. {location_cap} remembers him differently, and {manifestation} never settled.",
+                ]
+                alt_story = random.choice(branch_templates)
+                fork_branch = {
+                    "parent": universe,
+                    "status": "ghost",
+                    "kind": "ghost",
+                    "fork_chapter": chapter,
+                    "fork_beat": int(state.get("next_event_id") or total + 1),
+                    "fork_location": location,
+                    "fork_concept_id": concept["id"],
+                    "fork_concept_name": concept["name"],
+                    "choice": choice_seed,
+                    "alternate_choice": alt_choice,
+                    "alternate_story": alt_story,
+                    "alternate_outcome": alt_story,
+                    "consequence": "",
+                    "echoes": [],
+                    "echo_count": 0,
+                    "last_echo_chapter": 0,
+                    "created_chapter": chapter,
+                }
+
         return {
             "opening": opening,
             "chapter": chapter,
@@ -1204,6 +1352,8 @@ class StoryService:
             "alternate": alternate,
             "style": style,
             "echo_choice": echo_choice,
+            "echo_branch": echo_branch,
+            "fork_branch": fork_branch,
             "resolve_mystery": resolve_mystery,
             "choice_seed": choice_seed,
             "next_seed": next_seed,
@@ -1467,6 +1617,73 @@ class StoryService:
                 )
                 state["alternate_versions"] = alternates[-MAX_ALTERNATES:]
 
+            if plan.get("fork_branch"):
+                fork = copy.deepcopy(plan["fork_branch"])
+                fork_id = f"Ghost-Q-{chapter}-{event_id}"
+                fork["id"] = fork_id
+                fork["label"] = fork_id
+                fork["ts"] = int(now)
+                fork["fork_beat"] = event_id
+                fork["fork_event_id"] = event_id
+                fork["events"] = [
+                    {
+                        "id": 1,
+                        "ts": int(now),
+                        "chapter": chapter,
+                        "chapter_title": chapter_title,
+                        "location": location,
+                        "universe": fork_id,
+                        "concept_id": plan["concept_id"],
+                        "concept_name": plan["concept_name"],
+                        "kind": "fork",
+                        "story": fork.get("alternate_story") or "",
+                        "choice": fork.get("alternate_choice") or "",
+                        "next_plan": "",
+                        "fork_of_event": event_id,
+                    }
+                ]
+                timelines = list(state.get("timelines") or [])
+                timelines.append(fork)
+                if len(timelines) > MAX_TIMELINES:
+                    active = [t for t in timelines if isinstance(t, dict) and t.get("status") == "active"]
+                    others = [t for t in timelines if t not in active]
+                    keep = max(0, MAX_TIMELINES - len(active))
+                    timelines = (others[-keep:] if keep else []) + active
+                state["timelines"] = timelines
+                alternates = list(state.get("alternate_versions") or [])
+                alternates.append(
+                    {
+                        "chapter": chapter,
+                        "location": location,
+                        "note": fork.get("alternate_story") or "",
+                        "branch_id": fork_id,
+                    }
+                )
+                state["alternate_versions"] = alternates[-MAX_ALTERNATES:]
+
+            if plan.get("echo_branch"):
+                echo_id = plan["echo_branch"].get("id")
+                timelines = list(state.get("timelines") or [])
+                for index, item in enumerate(timelines):
+                    if isinstance(item, dict) and item.get("id") == echo_id:
+                        updated = dict(item)
+                        updated["echo_count"] = int(updated.get("echo_count") or 0) + 1
+                        updated["last_echo_chapter"] = chapter
+                        if not updated.get("consequence"):
+                            updated["consequence"] = summary
+                        echoes = list(updated.get("echoes") or [])
+                        echoes.append(
+                            {
+                                "chapter": chapter,
+                                "event_id": event_id,
+                                "summary": summary,
+                            }
+                        )
+                        updated["echoes"] = echoes[-6:]
+                        timelines[index] = updated
+                        break
+                state["timelines"] = timelines
+
             decisions = list(state.get("decisions") or [])
             if plan.get("echo_choice"):
                 echo = plan["echo_choice"]
@@ -1548,6 +1765,10 @@ class StoryService:
                 event["resolved_mystery"] = str(plan["resolve_mystery"].get("question") or "")
             if plan.get("echo_choice"):
                 event["echo_choice"] = str(plan["echo_choice"].get("choice") or "")
+            if plan.get("fork_branch"):
+                event["fork_branch"] = f"Ghost-Q-{chapter}-{event_id}"
+            if plan.get("echo_branch"):
+                event["echo_branch"] = str(plan["echo_branch"].get("id") or "")
             events = list(state.get("recent_events") or [])
             events.append(event)
             state["recent_events"] = events[-MAX_RECENT_EVENTS:]

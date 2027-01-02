@@ -348,25 +348,38 @@ with an endless, persistent quantum adventure and pauses the Cloud Companion.
   `data/story_journal.jsonl` (chapter, title, location, universe, concept, and
   personal thought/detail). The Story panel has three tabs:
   - **Journal:** newest-first private entries.
-  - **Timeline:** timeline branch cards (active/behind branches), alternate
-    versions of events, and a **chapter reader** — chapter cards with summaries
-    and beat counts; selecting a chapter shows every archived beat (story,
-    location, concept, choice, next plan, narration flavor) plus alternate
-    notes. Backed by `GET /api/story/chapters`.
+  - **Timeline:** clickable branch cards for main timelines (active/behind)
+    and **ghost branches** — paths Mote did not take — followed by a **branch
+    reader** and a **chapter reader**. Ghost branches record a fork point
+    (parent timeline, chapter/beat, location, concept), the original and
+    alternate choice, a short alternate outcome/story, any consequence/echo
+    history, and their own branch event history. Selecting any branch shows its
+    metadata and recorded events; selecting a chapter shows every archived main
+    beat (story, location, concept, choice, next plan, narration flavor,
+    mystery resolution, echoed choice/branch, fork created) plus alternate
+    notes. Backed by `GET /api/story/chapters` (returns both `chapters` and
+    enriched `branches`).
   - **World:** current situation, inventory, characters, unresolved and
     **resolved mysteries** with answers, discoveries, decisions (including
     recorded consequences), timelines, alternate versions, and chapter memories.
-- **Narration tuning & consequences:** each beat gets a rotating narration
-  flavor (quiet wrong detail, sudden light/air change, wrong-direction sound,
-  impossible object, uncertain perception, etc.) to diversify Qwen's prose.
-  Decisions can echo into later beats: an earlier choice is injected as a
-  consequence prompt and the resulting story summary is stored on that
-  decision. Open mysteries gain clues, and are resolved periodically (higher
-  chance on mystery beats and chapter transitions): the question leaves the
-  open list and is stored with its answer in `resolved_mysteries`. State caps
-  were expanded (24 decisions/characters, 16 inventory, 24 discoveries, 10 open
-  mysteries, 12 resolved, 12 timelines/alternates, 10 chapter summaries) while
-  prompt world cards stay compact.
+- **Narration tuning, consequences & branch history:** each beat gets a
+  rotating narration flavor (quiet wrong detail, sudden light/air change,
+  wrong-direction sound, impossible object, uncertain perception, etc.) to
+  diversify Qwen's prose; choice phrasing in prompts/journals is natural
+  ("Mote chooses to…", not "Mote decides to Mote…"). Decisions can echo into
+  later beats: an earlier choice is injected as a consequence prompt and the
+  resulting story summary is stored on that decision. Ghost branches are
+  created on decision/complication beats (or by chance): they capture an
+  alternate choice + short alternate outcome and are stored with fork
+  metadata and branch events. Later beats can suffer **ghost branch leakage**
+  (a trace of an unchosen branch intrudes into the main narrative); the result
+  is saved as the branch's consequence and echo history, and the beat records
+  `echo_branch`. Open mysteries gain clues and are resolved periodically
+  (higher chance on mystery beats/chapter transitions), moving to
+  `resolved_mysteries` with their answer. Caps: 24 decisions/characters, 16
+  inventory, 24 discoveries, 10 open/12 resolved mysteries, 16 timelines
+  (active branch preserved), 12 alternates, 10 chapter summaries; prompt world
+  cards stay compact.
 - **Story chat:** when Story mode is on, **Talk** switches to Story Mote. The
   prompt gets the live world card plus separate per-session story chat history
   (stored in `guest.db`'s `story_chats` table, never merged into world state).
