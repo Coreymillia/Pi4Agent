@@ -434,6 +434,17 @@ def prepare_text_payload(pj, text: str, color: str, speed: int, font_height: int
     return effective_text, glyphs, style, requested_height, duration
 
 
+async def stop_panel_playback(pj) -> None:
+    """Clear/stop the current marquee after a play-once message finishes."""
+    from pixeljoy import protocol as P
+    try:
+        await pj._write(P.clear_drawing_board())
+        await asyncio.sleep(0.25)
+        log.info("cleared panel after play-once message")
+    except Exception as exc:  # noqa: BLE001
+        log.warning("clear panel failed: %r", exc)
+
+
 async def open_panel(address: str | None, model_pid: str | None,
                      name: str | None, timeout: float):
     model = model_by_pid(model_pid) if address else None
@@ -549,6 +560,7 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
     chunk_index = 0
     next_send = 0.0
     done = False
+    cleared = False
     last_logged_state = None
     live_names: list[str] = []
     try:
@@ -567,6 +579,7 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
                 continue
             address = str(state.get("address", "")).strip() or None
             model_pid = str(state.get("model", "")).strip() or None
+            panel_name = str(state.get("name", "")).strip() or None
             color = str(state.get("color", "red"))
             speaker = normalize_speaker(str(state.get("speaker", "")))
             repeat = bool(state.get("repeat", False))
@@ -592,10 +605,20 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
                     log.info("live connected, write=%s", pj._max_write)
                     write_status(live_file, True, "connected")
                 except Exception as exc:  # noqa: BLE001
-                    log.warning("live connect failed: %r", exc)
-                    write_status(live_file, False, f"connect failed: {exc}")
-                    await asyncio.sleep(1.5)
-                    continue
+                    log.warning("live direct connect failed: %r", exc)
+                    pj = None
+                    if address:
+                        try:
+                            pj = await open_panel(None, None, panel_name, timeout)
+                            connected_key = ("", model_pid or "")
+                            log.info("live connected via scan, write=%s", pj._max_write)
+                            write_status(live_file, True, "connected")
+                        except Exception as scan_exc:  # noqa: BLE001
+                            log.warning("live scan fallback failed: %r", scan_exc)
+                    if pj is None:
+                        write_status(live_file, False, f"connect failed: {exc}")
+                        await asyncio.sleep(1.5)
+                        continue
             sig = (text, color, font_height, speed, speaker, repeat, trigger)
             if sig != active_sig:
                 max_chars = 600 if (pj.properties and pj.properties.support_600_txt) else 100
@@ -603,6 +626,7 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
                 chunks = split_text_chunks(text, max(1, max_chars - 1 - icon_reserve))
                 chunk_index = 0
                 done = False
+                cleared = False
                 active_sig = sig
                 next_send = 0.0
                 if sig != last_logged_state:
@@ -653,6 +677,10 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
                     pj = None
                     await asyncio.sleep(1.5)
                     continue
+            if chunks and done and not repeat and not cleared and now >= next_send:
+                await stop_panel_playback(pj)
+                cleared = True
+                next_send = float("inf")
             await asyncio.sleep(0.15)
     finally:
         await close_panel(pj)

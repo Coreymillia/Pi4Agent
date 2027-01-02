@@ -503,6 +503,36 @@ def summarize_story(text: str, max_chars: int = 170) -> str:
     return cut + "..."
 
 
+def story_echoes_recent(story: str, recent_stories: list[str]) -> bool:
+    new = str(story or "").strip()
+    if not new:
+        return False
+    new_words = _story_word_set(new)
+    new_tokens = re.findall(r"[a-z0-9']+", new.lower())
+    new_grams = {
+        tuple(new_tokens[i:i + 8])
+        for i in range(max(0, len(new_tokens) - 7))
+    }
+    for previous in recent_stories[-3:]:
+        old = str(previous or "").strip()
+        if not old:
+            continue
+        old_words = _story_word_set(old)
+        if new_words and old_words:
+            shared = len(new_words & old_words)
+            denom = min(len(new_words), len(old_words))
+            if denom >= 4 and shared >= 5 and shared / denom >= 0.6:
+                return True
+        old_tokens = re.findall(r"[a-z0-9']+", old.lower())
+        old_grams = {
+            tuple(old_tokens[i:i + 8])
+            for i in range(max(0, len(old_tokens) - 7))
+        }
+        if len(new_grams & old_grams) >= 2:
+            return True
+    return False
+
+
 def _pick_location(state: dict, avoid: str = "") -> str:
     recent = set(state.get("recent_locations") or [])
     options = [loc for loc in LOCATION_SEEDS if loc not in recent and loc != avoid]
@@ -1033,9 +1063,6 @@ class StoryService:
             f"CH {plan['chapter']}: {plan['chapter_title']} | {plan['location']} ({plan['universe']}) | {plan['concept']['name']}",
             f"Plan: {summarize_story(state.get('plan') or plan['next_seed'], 90)}",
         ]
-        recent = self._recent_for_prompt(state, 2)
-        if recent:
-            parts.append("Recent: " + recent)
         inventory = state.get("inventory") or []
         if inventory:
             parts.append("Carries: " + "; ".join(str(x) for x in inventory[-3:]))
@@ -1044,7 +1071,7 @@ class StoryService:
             bits = []
             for char in characters[-2:]:
                 bits.append(f"{char.get('name')} ({char.get('status') or 'nearby'})")
-            parts.append("Characters: " + "; ".join(bits))
+            parts.append("Other characters Mote may meet (never the protagonist): " + "; ".join(bits))
         mysteries = state.get("mysteries") or []
         if mysteries:
             bits = [
@@ -1065,7 +1092,7 @@ class StoryService:
         ]
         recent = self._recent_for_prompt(state, 2)
         if recent:
-            parts.append("Recently: " + recent)
+            parts.append("Recent context only (do not quote or repeat wording): " + recent)
         inventory = state.get("inventory") or []
         if inventory:
             parts.append("Things you carry: " + "; ".join(str(x) for x in inventory[-5:]))
@@ -1211,8 +1238,9 @@ class StoryService:
             )
         focus = plan.get("manifestation") or "something impossible"
         return (
-            f"In {plan['location']}, Mote came upon {focus}. He could not explain it, "
-            f"but he decided to {plan['choice_seed'].lower()} anyway."
+            f"In {plan['location']}, Mote came upon {focus}. "
+            f"He could not explain it, but the choice was already made: "
+            f"{choice_sentence(plan['choice_seed'])}."
         )
 
     def _fallback_journal(self, plan: dict) -> str:
@@ -1552,6 +1580,11 @@ class StoryService:
         with self._lock:
             plan = self._plan_beat()
             prompt = self._build_beat_prompt(self.state, plan)
+            recent_stories = [
+                str(ev.get("story") or "")
+                for ev in (self.state.get("recent_events") or [])[-3:]
+                if isinstance(ev, dict)
+            ]
         manager_status = self.manager.status()
         active_model = manager_status.get("active_model") or "local"
         payload = {
@@ -1594,6 +1627,9 @@ class StoryService:
         if not parsed["story"]:
             log("story: model reply had no usable STORY field; using director fallback")
             log("story: raw reply: " + clean_ascii(content, 220))
+        elif story_echoes_recent(story, recent_stories):
+            log("story: model echoed a recent beat; using director fallback")
+            story = condense_story(self._fallback_story(plan), 2, 420)
         choice = (
             parsed["choice"]
             if parsed["choice"] and looks_like_choice_or_next(parsed["choice"])
