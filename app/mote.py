@@ -232,6 +232,12 @@ DEFAULT_CONFIG = {
     "trivia_refill_below": 80,
     "trivia_storage_gb": 1.0,
     "pet_auto_walk": True,
+    "companion_enabled": False,
+    "companion_mode": "pair",
+    "companion_groq_model": "openai/gpt-oss-20b",
+    "companion_groq_api_key": "",
+    "companion_min_gap_seconds": 300,
+    "companion_daily_cap": 300,
 }
 
 DEFAULT_STATE = {
@@ -441,6 +447,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "distant_memory_enabled",
         "trivia_enabled",
         "pet_auto_walk",
+        "companion_enabled",
     ):
         if key in patch:
             updated[key] = bool(patch[key])
@@ -453,6 +460,8 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         ("distant_memory_min_age", 5, 1000),
         ("trivia_bank_target", 10, 1000),
         ("trivia_refill_below", 0, 999),
+        ("companion_min_gap_seconds", 30, 86400),
+        ("companion_daily_cap", 1, 100000),
     ):
         if key in patch:
             try:
@@ -495,6 +504,26 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         if scene not in ("classic", "window", "meadow"):
             raise ValueError("scene must be classic, window, or meadow")
         updated["scene"] = scene
+    if "companion_mode" in patch:
+        mode = str(patch["companion_mode"] or "pair").strip().lower()
+        if mode not in ("pair", "cloud"):
+            raise ValueError("companion_mode must be pair or cloud")
+        updated["companion_mode"] = mode
+    if "companion_groq_model" in patch:
+        model = str(patch["companion_groq_model"] or "openai/gpt-oss-20b").strip()
+        if model not in (
+            "openai/gpt-oss-20b",
+            "openai/gpt-oss-120b",
+            "qwen/qwen3.8-27b",
+        ):
+            raise ValueError("companion_groq_model is not supported")
+        updated["companion_groq_model"] = model
+    if patch.get("companion_clear_groq_key"):
+        updated["companion_groq_api_key"] = ""
+    elif "companion_groq_api_key" in patch:
+        key = str(patch["companion_groq_api_key"] or "").strip()
+        if key:
+            updated["companion_groq_api_key"] = key
     if "mood_hold_enabled" in patch:
         updated["mood_hold_enabled"] = bool(patch["mood_hold_enabled"])
     if "mood_hold" in patch:
@@ -1027,10 +1056,21 @@ class MoteEngine:
             state = copy.deepcopy(self.state)
             config = dict(self.config)
             generating = self._generating
+        key_configured = bool(
+            str(config.get("companion_groq_api_key") or "").strip()
+            or os.environ.get("GROQ_API_KEY", "").strip()
+        )
+        # Never expose the stored Groq key in state payloads.
+        config["companion_groq_api_key"] = ""
+        config["companion_groq_key_configured"] = key_configured
         weather = self.weather.snapshot(config)
         storage = self.messages.stats()
         active_mood = forced_mood or state.get("mood") or "unsettled"
-        return {
+        companion = getattr(self.manager, "companion", None)
+        companion_payload = companion.state_payload() if companion is not None else None
+        if companion_payload and config.get("companion_enabled"):
+            generating = generating or bool(companion_payload.get("thinking"))
+        payload = {
             "now": int(time.time()),
             "local_time": datetime.now().astimezone().isoformat(timespec="seconds"),
             "sleeping": is_sleeping(config),
@@ -1045,6 +1085,9 @@ class MoteEngine:
             "active_mood": active_mood,
             "mood_hold_active": forced_mood is not None,
         }
+        if companion_payload is not None:
+            payload["companion"] = companion_payload
+        return payload
 
     def touch(self, count: int = 1) -> dict:
         count = max(1, min(int(count or 1), 50))
@@ -1079,6 +1122,9 @@ class MoteEngine:
         self.messages.set_max_bytes(self._storage_limit_bytes())
         self._wake.set()
         self._weather_wake.set()
+        companion = getattr(self.manager, "companion", None)
+        if companion is not None:
+            companion.on_config_updated()
         return self.get_payload()
 
     def trigger_now(self) -> tuple[bool, str]:
@@ -1087,7 +1133,16 @@ class MoteEngine:
                 return False, "Mote is paused"
             if is_sleeping(self.config):
                 return False, "Mote is sleeping"
-            self._force_next = True
+            companion_enabled = bool(self.config.get("companion_enabled", False))
+            if not companion_enabled:
+                self._force_next = True
+        if companion_enabled:
+            companion = getattr(self.manager, "companion", None)
+            if companion is None:
+                return False, "Cloud companion is not available"
+            if not companion.trigger_now():
+                return False, "Cloud companion is off"
+            return True, "queued"
         self._wake.set()
         return True, "queued"
 
@@ -1103,6 +1158,10 @@ class MoteEngine:
                 continue
             if is_sleeping(config):
                 self._wait_for_wake(10.0)
+                continue
+            if config.get("companion_enabled", False):
+                # The companion service owns conversation turns while enabled.
+                self._wait_for_wake(3.0)
                 continue
 
             manager_status = self.manager.status()

@@ -65,6 +65,14 @@
     cfgTriviaBankTarget: $("cfg-trivia-bank-target"),
     cfgTriviaRefillBelow: $("cfg-trivia-refill-below"),
     cfgTriviaStorageGb: $("cfg-trivia-storage-gb"),
+    cfgCompanionEnabled: $("cfg-companion-enabled"),
+    cfgCompanionMode: $("cfg-companion-mode"),
+    cfgCompanionModel: $("cfg-companion-model"),
+    cfgCompanionKey: $("cfg-companion-key"),
+    cfgCompanionClearKey: $("cfg-companion-clear-key"),
+    cfgCompanionGap: $("cfg-companion-gap"),
+    cfgCompanionDailyCap: $("cfg-companion-daily-cap"),
+    companionStatus: $("companion-status"),
     readChatBtn: $("read-chat-btn"),
     readerOverlay: $("reader-overlay"),
     readerClose: $("reader-close"),
@@ -143,6 +151,7 @@
   let lastWindowWeatherSig = "";
   let wasMoodHeld = false;
   let initialized = false;
+  let companionWasActive = false;
   const gameActivityId = `mote-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   let lastGameActivity = false;
   let lastGameActivitySent = 0;
@@ -329,6 +338,7 @@
     applyScene(config.scene || "classic");
     updateSceneEnvironment(payload.weather);
     updateGuestAlert(payload.guest);
+    const companionOn = window.MoteCompanion ? MoteCompanion.render(payload) : false;
     const holdActive = Boolean(payload.mood_hold_active);
     if (holdActive && payload.active_mood) {
       applyMood(payload.active_mood);
@@ -353,7 +363,25 @@
       }
     }
 
-    if (sleeping) return;
+    if (sleeping) {
+      companionWasActive = companionOn;
+      return;
+    }
+    if (companionOn) {
+      if (!companionWasActive) {
+        stopPlayback();
+        hidePlayStatus();
+      }
+      companionWasActive = true;
+      if (payload.active_mood) applyMood(payload.active_mood);
+      return;
+    }
+    if (companionWasActive) {
+      companionWasActive = false;
+      initialized = false;
+      latestTs = 0;
+      stopPlayback();
+    }
 
     const latest = history[0];
     if (!initialized) {
@@ -719,6 +747,7 @@
       updateWeather(payload);
       updateSettingsMeta(payload);
       updateMoodHoldStatus(payload);
+      updateCompanionStatus(payload);
     } catch (_err) {
       if (!history.length) showPlaceholder("…");
     } finally {
@@ -870,6 +899,47 @@
     }
   }
 
+  function ensureCompanionGapOption(value) {
+    const existing = Array.from(els.cfgCompanionGap.options).some(
+      (opt) => Number(opt.value) === value
+    );
+    if (!existing) {
+      const opt = document.createElement("option");
+      opt.value = String(value);
+      opt.textContent = value % 60 === 0 ? `${value / 60} minute${value === 60 ? "" : "s"}` : `${value} seconds`;
+      els.cfgCompanionGap.appendChild(opt);
+    }
+  }
+
+  function updateCompanionStatus(payload) {
+    if (!payload || !els.companionStatus) return;
+    const config = payload.config || {};
+    const comp = payload.companion;
+    if (!comp || !config.companion_enabled) {
+      els.companionStatus.classList.add("hidden");
+      return;
+    }
+    const quota = comp.quota || {};
+    const parts = [
+      comp.mode === "cloud" ? "Cloud only" : "Local + Cloud",
+      comp.key_configured ? "Groq key saved" : "Groq key missing",
+      `Groq today ${Number(quota.used_total) || 0}/${Number(comp.daily_cap) || 300}`,
+    ];
+    if (comp.thinking_speaker) {
+      parts.push(
+        `thinking: ${comp.thinking_speaker === "cloud" ? "Cloud Mote" : "Mote"}`
+      );
+    } else if (Number(comp.next_at) > Date.now() / 1000) {
+      const mins = Math.max(1, Math.ceil((Number(comp.next_at) - Date.now() / 1000) / 60));
+      parts.push(
+        `next: ${comp.next_speaker === "cloud" ? "Cloud Mote" : "Mote"} in ${mins}m`
+      );
+    }
+    if (comp.last_error) parts.push(comp.last_error);
+    els.companionStatus.textContent = parts.join(" · ");
+    els.companionStatus.classList.remove("hidden");
+  }
+
   function updateSettingsMeta(payload) {
     if (!payload || els.settingsOverlay.classList.contains("hidden")) return;
     const state = payload.state || {};
@@ -920,6 +990,23 @@
         `Weather: ${weather.temperature}°${weather.temperature_unit || "F"}, ${weather.short_forecast || ""}${
           weather.stale ? " (stale)" : ""
         }`
+      );
+    }
+    const companionState = payload.companion;
+    if (companionState) {
+      const quota = companionState.quota || {};
+      const enabled = config.companion_enabled === true;
+      let compStatus = "off";
+      if (enabled) {
+        if (!companionState.key_configured) compStatus = "Groq key missing";
+        else if (companionState.thinking_speaker) compStatus = `thinking (${companionState.thinking_speaker})`;
+        else if (quota.available === false && quota.reason) compStatus = quota.reason;
+        else if (companionState.last_error) compStatus = companionState.last_error;
+        else compStatus = "ready";
+      }
+      lines.push(
+        `Cloud companion: ${enabled ? (companionState.mode === "cloud" ? "cloud only" : "local + cloud") : "off"} · Groq ${Number(quota.used_total) || 0}/${Number(companionState.daily_cap) || 300} today` +
+          (enabled ? ` · ${compStatus}` : "")
       );
     }
     const trivia = payload.trivia;
@@ -1000,8 +1087,21 @@
     const interval = Number(config.interval_seconds) || 90;
     ensureIntervalOption(interval);
     els.cfgInterval.value = String(interval);
+    els.cfgCompanionEnabled.checked = Boolean(config.companion_enabled);
+    els.cfgCompanionMode.value = config.companion_mode === "cloud" ? "cloud" : "pair";
+    els.cfgCompanionModel.value = config.companion_groq_model || "openai/gpt-oss-20b";
+    els.cfgCompanionKey.value = "";
+    els.cfgCompanionKey.placeholder = config.companion_groq_key_configured
+      ? "Key saved — enter new key to replace"
+      : "gsk_...";
+    els.cfgCompanionClearKey.checked = false;
+    const compGap = Number(config.companion_min_gap_seconds) || 300;
+    ensureCompanionGapOption(compGap);
+    els.cfgCompanionGap.value = String(compGap);
+    els.cfgCompanionDailyCap.value = String(Number(config.companion_daily_cap) || 300);
     els.settingsOverlay.classList.remove("hidden");
     updateSettingsMeta(motePayload);
+    updateCompanionStatus(motePayload);
   }
 
   async function saveSettings() {
@@ -1039,7 +1139,15 @@
         trivia_bank_target: Number(els.cfgTriviaBankTarget.value) || 100,
         trivia_refill_below: Number(els.cfgTriviaRefillBelow.value) || 0,
         trivia_storage_gb: Number(els.cfgTriviaStorageGb.value) || 1,
+        companion_enabled: els.cfgCompanionEnabled.checked,
+        companion_mode: els.cfgCompanionMode.value || "pair",
+        companion_groq_model: els.cfgCompanionModel.value || "openai/gpt-oss-20b",
+        companion_min_gap_seconds: Number(els.cfgCompanionGap.value) || 300,
+        companion_daily_cap: Number(els.cfgCompanionDailyCap.value) || 300,
+        companion_clear_groq_key: els.cfgCompanionClearKey.checked,
       };
+      const companionKey = els.cfgCompanionKey.value.trim();
+      if (companionKey) body.companion_groq_api_key = companionKey;
       const res = await fetch("/api/mote/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1056,6 +1164,13 @@
       updateWeather(data);
       updateSettingsMeta(data);
       updateMoodHoldStatus(data);
+      updateCompanionStatus(data);
+      const savedConfig = data.config || {};
+      els.cfgCompanionKey.value = "";
+      els.cfgCompanionClearKey.checked = false;
+      els.cfgCompanionKey.placeholder = savedConfig.companion_groq_key_configured
+        ? "Key saved — enter new key to replace"
+        : "gsk_...";
       toast("Settings saved");
     } catch (err) {
       toast(`Could not save: ${err.message || err}`, true);

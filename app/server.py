@@ -33,12 +33,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 try:
+    from companion import CompanionService
     from guest_store import GuestStore
     from hw_stats import get_system_stats
     from mote import MoteEngine
     from pet import PetController
     from trivia import TriviaService
 except ImportError:  # when imported as app.server from the repo root
+    from .companion import CompanionService
     from .guest_store import GuestStore
     from .hw_stats import get_system_stats
     from .mote import MoteEngine
@@ -193,6 +195,7 @@ class ModelManager:
         self.mote = None
         self.guest = None
         self.trivia = None
+        self.companion = None
         self.pet = None
 
     # ---- game activity (pauses background AI while a game is open) -------
@@ -894,7 +897,31 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                     if key in item
                 }
             )
-        return {
+        companion_payload = None
+        companion = payload.get("companion")
+        if isinstance(companion, dict):
+            guest_messages = []
+            for item in (companion.get("messages") or [])[-6:]:
+                if not isinstance(item, dict):
+                    continue
+                guest_messages.append(
+                    {
+                        key: item.get(key)
+                        for key in ("id", "ts", "speaker", "text")
+                        if key in item
+                    }
+                )
+            companion_payload = {
+                "enabled": bool(companion.get("enabled")),
+                "mode": companion.get("mode", "pair"),
+                "messages": guest_messages,
+                "thinking_speaker": companion.get("thinking_speaker", ""),
+                "thinking": bool(companion.get("thinking")),
+                "active_speaker": companion.get("active_speaker", ""),
+                "next_speaker": companion.get("next_speaker", ""),
+                "next_at": int(companion.get("next_at") or 0),
+            }
+        result = {
             "now": int(time.time()),
             "sleeping": bool(payload.get("sleeping")),
             "generating": bool(payload.get("generating")),
@@ -913,6 +940,9 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 "total_thoughts": state.get("total_thoughts"),
             },
         }
+        if companion_payload is not None:
+            result["companion"] = companion_payload
+        return result
 
     def _guest_system_prompt(self, mote, history: list[dict]) -> str:
         payload = mote.get_payload()
@@ -1462,8 +1492,12 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         if mote is None:
             self._send_json(503, {"error": "Mote is not available"})
             return
+        cloud_only = bool(
+            mote.config.get("companion_enabled")
+            and mote.config.get("companion_mode") == "cloud"
+        )
         status = self.manager.status()
-        if not status["ready"]:
+        if not cloud_only and not status["ready"]:
             detail = status["error"] or (
                 "model is loading" if status["starting"] else "no model is ready"
             )
@@ -1620,6 +1654,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.guest = guest
     trivia = TriviaService(manager, mote.state_dir)
     manager.trivia = trivia
+    companion = CompanionService(manager, mote.state_dir)
+    manager.companion = companion
 
     def _persist_pet_auto_walk(enabled: bool) -> None:
         try:
@@ -1691,6 +1727,15 @@ def main(argv: list[str] | None = None) -> int:
 
     trivia.start()
     log("  trivia: background question bank enabled (open /mote -> Games -> Trivia)")
+    companion.start()
+    if mote.config.get("companion_enabled", False):
+        log(
+            "  companion: enabled ("
+            + ("cloud only" if mote.config.get("companion_mode") == "cloud" else "local + cloud")
+            + ")"
+        )
+    else:
+        log("  companion: optional cloud layer off")
 
     try:
         httpd.serve_forever(poll_interval=0.5)
@@ -1701,6 +1746,7 @@ def main(argv: list[str] | None = None) -> int:
             portal_httpd.shutdown()
             portal_httpd.server_close()
         httpd.server_close()
+        companion.stop()
         trivia.stop()
         mote.stop()
         manager.stop()

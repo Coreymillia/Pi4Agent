@@ -1399,3 +1399,206 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .glow, .mote, .eye, .mouth, .cursor, .sleep-dot, .visitor-alert, .play-status.new { animation: none; }
 }
+
+/* ---- optional cloud companion: dedicated two-Mote layout ---- */
+.presence-local { display: contents; }
+.presence-cloud { display: none; }
+.companion-name { display: none; }
+
+.row input[type="password"] {
+  flex: 1 1 140px;
+  width: auto;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0a0e14;
+  color: #e6edf4;
+  font: inherit;
+  font-size: 13px;
+}
+.row label.inline-control { display: inline-flex; }
+
+.stage.companion-active .scene {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(8px, 2.6vw, 28px);
+  padding: clamp(44px, 12vh, 68px) clamp(8px, 2.4vw, 22px) clamp(66px, 17vh, 92px);
+}
+.stage.companion-active .play-status { display: none !important; }
+.stage.companion-active .presence-local,
+.stage.companion-active .presence-cloud {
+  --mote-size: clamp(58px, min(22vh, 14vw), 140px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: end;
+  justify-items: center;
+  gap: clamp(8px, 2vh, 14px);
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 46%;
+  position: relative;
+  z-index: 2;
+}
+.stage.companion-active .presence-cloud {
+  --mood-rgb: 167, 130, 255;
+  --mood-text: #e7ddff;
+}
+.stage.companion-active.companion-mode-cloud .presence-local { display: none; }
+.stage.companion-active.companion-mode-cloud .presence-cloud {
+  flex: 0 1 min(76vw, 560px);
+  max-width: min(76vw, 560px);
+}
+.stage.companion-active.companion-mode-cloud .pet-controls { display: none; }
+.stage.companion-active .presence .mote-wrap {
+  grid-row: 2;
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  margin: 0;
+  z-index: 2;
+  width: var(--mote-size);
+  height: calc(var(--mote-size) * 1.12);
+}
+.stage.companion-active .presence .thought-area {
+  grid-row: 1;
+  order: 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  overflow: visible;
+  padding: clamp(8px, 1.8vh, 13px) clamp(9px, 1.8vw, 14px);
+  border-radius: 15px;
+  border: 1px solid rgba(var(--mood-rgb), 0.42);
+  background: rgba(8, 13, 21, 0.82);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+  text-align: left;
+  gap: 3px;
+  opacity: 0.72;
+  transition: opacity 0.45s ease, border-color 0.45s ease, box-shadow 0.45s ease;
+}
+.stage.companion-active .presence-cloud .thought-area {
+  background: rgba(20, 15, 38, 0.82);
+  border-color: rgba(167, 130, 255, 0.5);
+  box-shadow: 0 6px 18px rgba(62, 36, 120, 0.32);
+}
+.stage.companion-active .presence.speaking .thought-area {
+  opacity: 1;
+  border-color: rgba(var(--mood-rgb), 0.9);
+  box-shadow: 0 8px 24px rgba(var(--mood-rgb), 0.25);
+}
+.stage.companion-active .presence-cloud.speaking .thought-area {
+  border-color: rgba(190, 162, 255, 0.95);
+  box-shadow: 0 8px 24px rgba(150, 112, 255, 0.32);
+}
+.stage.companion-active .thought-area.pop { animation: companion-pop 0.48s ease; }
+@keyframes companion-pop {
+  0% { transform: translateY(4px) scale(0.985); }
+  55% { transform: translateY(-1px) scale(1.01); }
+  100% { transform: translateY(0) scale(1); }
+}
+.stage.companion-active .companion-name {
+  display: block;
+  font-size: clamp(8px, min(1.6vw, 2.2vh), 10.5px);
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  line-height: 1.2;
+  margin-bottom: 3px;
+  color: rgba(var(--mood-rgb), 0.95);
+}
+.stage.companion-active .companion-name-cloud { color: #c5adff; }
+.stage.companion-active .presence.thinking .companion-name::after {
+  content: " …";
+  animation: companion-thinking 1.2s ease-in-out infinite;
+}
+@keyframes companion-thinking {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+.stage.companion-active .presence .thought {
+  width: 100%;
+  font-size: clamp(11px, min(2.15vw, 3.4vh), 17px);
+  line-height: 1.38;
+  text-align: left;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 14px rgba(var(--mood-rgb), 0.12);
+}
+.stage.companion-active .presence-cloud .thought {
+  color: #ebdcff;
+  text-shadow: 0 0 14px rgba(167, 130, 255, 0.22);
+}
+.stage.companion-active .thought.placeholder {
+  letter-spacing: 0.2em;
+  font-size: inherit;
+}
+.stage.companion-active .wonder-line { display: none !important; }
+.stage.companion-active .presence-cloud.speaking .cloud-mote {
+  animation: bob 6.4s ease-in-out infinite, companion-cloud-bob 0.8s ease;
+}
+@keyframes companion-cloud-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -5px; }
+}
+
+/* per-scene companion bubbles keep text contrast intact */
+.stage.companion-active.scene-window .scene,
+.stage.companion-active.scene-meadow .scene {
+  justify-content: center;
+}
+.stage.companion-active.scene-window .presence .thought-area {
+  background: #f5ecda;
+  border-color: rgba(var(--mood-rgb), 0.55);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32);
+  width: 100%;
+  max-width: 100%;
+}
+.stage.companion-active.scene-window .presence-cloud .thought-area {
+  background: #f1e9ff;
+  border-color: rgba(126, 92, 220, 0.5);
+}
+.stage.companion-active.scene-window .presence .thought {
+  color: #2b2824;
+  text-shadow: none;
+}
+.stage.companion-active.scene-window .presence-cloud .thought { color: #2b2140; }
+.stage.companion-active.scene-window .companion-name-local { color: #5b4a3a; }
+.stage.companion-active.scene-window .companion-name-cloud { color: #6b4fbd; }
+
+.stage.companion-active.scene-meadow .scene {
+  padding-bottom: clamp(78px, 18vh, 104px);
+}
+.stage.companion-active.scene-meadow .presence .thought-area {
+  background: rgba(255, 255, 255, 0.66);
+  border-color: rgba(var(--mood-rgb), 0.45);
+  box-shadow: 0 4px 16px rgba(30, 90, 140, 0.16);
+  width: 100%;
+  max-width: 100%;
+}
+.stage.companion-active.scene-meadow .presence-cloud .thought-area {
+  background: rgba(241, 236, 255, 0.74);
+  border-color: rgba(124, 94, 202, 0.48);
+}
+.stage.companion-active.scene-meadow .presence .thought {
+  color: #10324d;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.stage.companion-active.scene-meadow .presence-cloud .thought { color: #33245a; }
+.stage.companion-active.scene-meadow .companion-name-local { color: #1d4e70; }
+.stage.companion-active.scene-meadow .companion-name-cloud { color: #5a3f9c; }
+
+.stage.guest-stage.companion-active .scene {
+  padding-bottom: clamp(86px, 19vh, 108px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage.companion-active .thought-area.pop,
+  .stage.companion-active .presence-cloud.speaking .cloud-mote,
+  .stage.companion-active .presence.thinking .companion-name::after {
+    animation: none;
+  }
+}

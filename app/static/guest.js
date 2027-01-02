@@ -99,6 +99,7 @@
   let lastWindowWeatherSig = "";
   let wasMoodHeld = false;
   let initialized = false;
+  let companionWasActive = false;
 
   const MONTHS = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -515,6 +516,7 @@
     updateWeather(payload);
     applyScene((payload && payload.scene) || "classic");
     updateSceneEnvironment(payload && payload.weather);
+    const companionOn = window.MoteCompanion ? MoteCompanion.render(payload) : false;
     const holdActive = Boolean(payload && payload.mood_hold_active);
     if (holdActive && payload.active_mood) {
       applyMood(payload.active_mood);
@@ -538,7 +540,25 @@
         latestTs = 0;
       }
     }
-    if (sleeping) return;
+    if (sleeping) {
+      companionWasActive = companionOn;
+      return;
+    }
+    if (companionOn) {
+      if (!companionWasActive) {
+        stopPlayback();
+        hidePlayStatus();
+      }
+      companionWasActive = true;
+      if (payload && payload.active_mood) applyMood(payload.active_mood);
+      return;
+    }
+    if (companionWasActive) {
+      companionWasActive = false;
+      initialized = false;
+      latestTs = 0;
+      stopPlayback();
+    }
 
     const latest = history[0];
     if (!initialized) {

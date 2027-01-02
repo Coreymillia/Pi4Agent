@@ -570,3 +570,57 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   turns config false/true and stops/starts motion; auto-walk tree scrolling
   visible across screenshots; Talk closed after idle. Bumped
   `pet.js?v=5`, `mote.js?v=16`, `guest.js?v=11`, `mote.css?v=12`.
+
+### Optional cloud companion (local Qwen + Groq)
+
+- User request: optional second layer where local Qwen 0.5B chats with a Groq
+  cloud model (DaliCam AutoBot style). Strictly off by default in Settings; when
+  enabled spawn a second Mote in a different color with its own bubble,
+  alternating messages; dedicated side-by-side layout visible in all scenes
+  (local + guest). Confirmed defaults: local-first starter, 5-minute pacing,
+  `Cloud only` mode also available in settings, hatch/grow idea deferred.
+- Added `app/companion.py` `CompanionService` (`data/companion_state.json`):
+  - Pair mode local-first, strict turn gate: Groq is only called when the last
+    stored message is `local`; local only when last is `cloud` (or no messages).
+    One turn in flight; local failures keep turn local and never call Groq;
+    cloud failures/429s failover or keep turn cloud without prompting local.
+  - Cloud-only mode (Groq speaker only, no Qwen calls, no local model required).
+  - Pacing: minimum gap between turns (`companion_min_gap_seconds`, default
+    300s) scheduled after each stored message; daily cap is a ceiling, never a
+    spending target; no catch-up after sleep/off; sleep + game overlays pause.
+  - Groq quota: same 3 models/100 per day/90 switch cap as DaliCam, default
+    300/day total (UTC day reset, persisted), failover on 429, headers update
+    counts/limits; conservative mark-full if 429 without usage headers; daily
+    counts do NOT reset on short retry/rate-limit windows. API key stored in
+    `mote_config.json` (configurable in Settings; env `GROQ_API_KEY` fallback),
+    stripped from all state payloads (`companion_groq_key_configured` only).
+  - Local prompt: compact reply/opener prompt with Mote voice, mood, weather,
+    last 4 lines, spark suggestion; Groq gets companion system prompt with
+    transcript and DaliCam-compatible `reasoning_effort`/`reasoning_format`.
+    Cleaner strips prompt leaks/echoes, rejects duplicates/repeated lines.
+  - State payload exposes mode, messages, active/thinking/next speaker, quota
+    models/used/cap/reason, timestamps, last error; guest payload gets slim
+    companion state (messages/active/thinking) without quota/key info.
+- Frontend: new shared `companion.js` renders optional layout; local + guest
+  markup wrap existing local Mote/thought in `.presence-local` (`display:
+  contents` normally) and add `.presence-cloud` (violet Cloud Mote + bubble).
+  Companion mode switches `.scene` to two-column grid layout in every scene
+  with scene-specific bubbles (dark classic, cream/pale-violet window,
+  translucent meadow), active speaker highlight, ellipsis when thinking,
+  bubble pop animation. Cloud-only hides local column + pet controls. Local
+  Mote reuses existing DOM so pet expressions/actions/controller still work.
+  Normal thought playback/random replay is paused while companion owns turns;
+  setting off restores solo Mote. Settings section added with enable/mode/model/
+  key/clear/gap/cap/status; Think now queues companion turn.
+- `MoteEngine` defaults/normalization updated (`companion_*`); companion owns
+  conversation while enabled (solo loop waits); server creates/starts/stops
+  `CompanionService`; `/api/mote/think` allows cloud-only without local model;
+  `get_payload` includes companion state; config handler wakes companion.
+- Tests: unit tests with mocked urllib cover local-first gate, no Groq before
+  local reply, local failure doesn't spend Groq, strict alternation, 429 model
+  failover, daily cap, persistence/reload, key redaction/clear flow, cloud-only
+  with model not ready, worker no-burst/games-pause/missing-key behavior; all
+  pass. Headless Chromium screenshots at 480×320 and 800×480 verified pair and
+  cloud-only layouts across classic/window/meadow + guest layout.
+- Asset versions bumped: `mote.css?v=13`, `mote.js?v=17`, `guest.css?v=3`,
+  `guest.js?v=12`, `companion.js?v=1`.

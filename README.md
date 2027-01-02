@@ -231,6 +231,48 @@ models from the UI restarts `llama-server` with the new GGUF.
   still polls and mirrors guest interactions. An in-progress generation may
   still delay the first reaction until it finishes.
 
+## Optional Cloud Companion (local Qwen + Groq)
+
+Mote can optionally be joined by a second, violet **Cloud Mote** in a dedicated
+side-by-side chat layout. It is **off by default** — no Groq calls, API key
+needed, or second Mote appear until enabled in **Settings → Cloud companion**.
+
+- **Pair mode (default when enabled):** local Qwen Mote starts, then Cloud Mote
+  replies, alternating messages. Each Mote has its own bubble above it, and the
+  currently speaking/thinking side is highlighted. The layout appears in every
+  scene (Original, Window, Meadow) and is mirrored on `/guest`.
+- **Strict turn-taking:** Groq is never called again until the local Mote has
+  produced and stored its reply; local Qwen is not prompted again until Cloud
+  Mote has replied. If local generation fails, the turn stays with local and no
+  Groq request is spent. One request in flight at a time; active games/sleep
+  pause the conversation.
+- **Cloud only mode:** Groq speaks alone without local Qwen (for demo/testing
+  without the slow local generation). In this mode the local Mote column and
+  pet controls are hidden.
+- **Pacing is a ceiling, not a target:** turns are separated by a configurable
+  **minimum gap** (default **5 minutes**). Unused requests are never spent to
+  “catch up” before sleep; if enabled at 7pm with a 1am sleep time, it simply
+  runs at the configured pace and stops at sleep.
+- **Groq quota / failover:** shares DaliCam AutoBot's rules — 3 models
+  (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`), 100/day
+  each with a **90/model switch cap**, total daily cap default **300** (UTC day
+  reset), and automatic failover on HTTP 429. Usage persists across restarts in
+  `data/companion_state.json`. The stored API key is never returned by state
+  APIs; `GROQ_API_KEY` in the environment works as a fallback.
+- **Settings → Cloud companion:** enable toggle, mode (`Local + Cloud` /
+  `Cloud only`), Groq model selector, API key (leave blank to keep saved key,
+  or use **Remove saved key**), minimum gap, daily request cap, and live status
+  (key saved/missing, Groq used/cap today, thinking/next turn, last error).
+- **Prompts:** local Qwen gets a compact 1–2 sentence conversational prompt
+  with Mote's mood/weather and the last few lines; Cloud Mote uses a companion
+  voice prompt with the recent transcript. Messages are stored in
+  `data/companion_state.json` (last 24) and shown on local + guest screens.
+- Config keys: `companion_enabled` (default `false`), `companion_mode`
+  (`pair`/`cloud`), `companion_groq_model`, `companion_groq_api_key`,
+  `companion_min_gap_seconds` (default `300`, clamp 30–86400),
+  `companion_daily_cap` (default `300`). While the companion is enabled it owns
+  conversation turns instead of the solo thought loop.
+
 ## Mote (autonomous presence) — `/mote`
 
 V1 of the art-piece mode, adapted from DaliCam's AutoBot to run on the local
@@ -305,7 +347,9 @@ interval/screensaver, device_screen_enabled, scene, mood_hold_enabled,
 mood_hold, mood_hold_hours, message_storage_gb, weather_*, wiki_*, quotes_*,
 nws_feed_*, distant_memory_enabled, distant_memory_percent,
 distant_memory_min_age, trivia_enabled, trivia_bank_target,
-trivia_refill_below, trivia_storage_gb, pet_auto_walk). Set `PI4AGENT_MOTE=0` to disable the background
+trivia_refill_below, trivia_storage_gb, pet_auto_walk, companion_enabled,
+companion_mode, companion_groq_model, companion_groq_api_key,
+companion_min_gap_seconds, companion_daily_cap). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for
@@ -436,7 +480,7 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/status` | Engine state, active model, load time, log-derived error |
 | `POST` | `/api/models/select` | `{"id": "qwen-0.5b"}` — load a model |
 | `POST` | `/api/chat` | `{"messages": [...], "stream": true, ...}` — proxy to llama-server |
-| `GET` | `/api/mote/state` | Mote state, config, weather, archive stats |
+| `GET` | `/api/mote/state` | Mote state, config, weather, archive stats, optional companion state/quota |
 | `POST` | `/api/mote/touch` | Count a touch on the glass |
 | `POST` | `/api/mote/config` | Update Mote settings (sleep, weather, feeds, storage, etc.) |
 | `POST` | `/api/mote/think` | Ask Mote to think now (when awake and ready) |
@@ -444,7 +488,7 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/mote/messages/random?exclude_id=` | Random archived thought for replay |
 | `POST` | `/api/mote/chatlog` | Append a Mote Talk message (`role`, `content`) to archive |
 | `POST` | `/api/mote/close-window` | Close a Mote window by profile (`main`/`hdmi`/`screensaver`) |
-| `GET` | `/api/guest/state` | Public read-only Mote state for guest page |
+| `GET` | `/api/guest/state` | Public read-only Mote state for guest page (includes companion messages when enabled) |
 | `GET` | `/api/guest/messages/random` | Random archived thought for guest replay/typing |
 | `POST` | `/api/guest/visit` | Record guest visitor session/count |
 | `GET/POST` | `/api/guest/guestbook` | List/sign guestbook |
@@ -476,8 +520,9 @@ Pi4Agent/
 │   ├── trivia_store.py    # SQLite trivia bank/scores + GB pruning
 │   ├── trivia_facts.py    # curated simple facts for reliable trivia
 │   ├── pet.py             # shared Mote pet movement/action state
+│   ├── companion.py       # optional local+Groq dual-Mote conversation engine
 │   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
-│   └── static/            # chat/mote/guest pages + typing/trivia/tetris/pet
+│   └── static/            # chat/mote/guest pages + typing/trivia/tetris/pet/companion
 ├── scripts/
 │   ├── download-models.py     # model fetcher/verifier
 │   ├── start-webui.sh         # start the app on the Pi

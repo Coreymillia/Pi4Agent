@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=12">
+  <link rel="stylesheet" href="/mote.css?v=13">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -59,20 +59,39 @@
     </div>
 
     <div class="scene" id="scene">
-      <div class="mote-wrap" aria-hidden="true">
-        <div class="glow" id="glow"></div>
-        <div class="mote" id="mote">
-          <div class="eye left"></div>
-          <div class="eye right"></div>
-          <svg class="mouth" viewBox="0 0 100 24" aria-hidden="true">
-            <path d="M4 12 Q11 2 18 12 T32 12 T46 12 T60 12 T74 12 T88 12" />
-          </svg>
+      <div class="presence presence-local">
+        <div class="mote-wrap" aria-hidden="true">
+          <div class="glow" id="glow"></div>
+          <div class="mote" id="mote">
+            <div class="eye left"></div>
+            <div class="eye right"></div>
+            <svg class="mouth" viewBox="0 0 100 24" aria-hidden="true">
+              <path d="M4 12 Q11 2 18 12 T32 12 T46 12 T60 12 T74 12 T88 12" />
+            </svg>
+          </div>
+          <div id="pet-emote" class="pet-emote hidden" aria-hidden="true"></div>
         </div>
-        <div id="pet-emote" class="pet-emote hidden" aria-hidden="true"></div>
+        <div class="thought-area">
+          <div class="companion-name companion-name-local">Mote</div>
+          <div id="thought" class="thought"></div>
+          <div id="wonder-line" class="wonder-line hidden"></div>
+        </div>
       </div>
-      <div class="thought-area">
-        <div id="thought" class="thought"></div>
-        <div id="wonder-line" class="wonder-line hidden"></div>
+      <div class="presence presence-cloud" id="companion-cloud" aria-hidden="true">
+        <div class="mote-wrap cloud-wrap">
+          <div class="glow cloud-glow"></div>
+          <div class="mote cloud-mote" id="companion-cloud-mote">
+            <div class="eye left"></div>
+            <div class="eye right"></div>
+            <svg class="mouth" viewBox="0 0 100 24" aria-hidden="true">
+              <path d="M8 8 Q50 28 92 8" />
+            </svg>
+          </div>
+        </div>
+        <div class="thought-area">
+          <div class="companion-name companion-name-cloud">Cloud Mote</div>
+          <div id="companion-cloud-text" class="thought companion-text"></div>
+        </div>
       </div>
     </div>
 
@@ -233,6 +252,53 @@
         <p id="mood-hold-status" class="hint hidden"></p>
         <button id="mood-return-normal" class="action-btn secondary hidden" type="button">Return to Normal</button>
 
+        <div class="section-title">Cloud companion (optional)</div>
+        <label class="row">
+          <span>Enable cloud companion</span>
+          <input id="cfg-companion-enabled" type="checkbox">
+        </label>
+        <p class="hint">Off by default: no Groq calls and no second Mote. When on, Mote is joined by a violet Cloud Mote with its own chat bubble, side by side in every scene.</p>
+        <label class="row">
+          <span>Mode</span>
+          <select id="cfg-companion-mode">
+            <option value="pair">Local + Cloud (Qwen starts)</option>
+            <option value="cloud">Cloud only (no Qwen)</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Groq model</span>
+          <select id="cfg-companion-model">
+            <option value="openai/gpt-oss-20b">GPT-OSS 20B</option>
+            <option value="openai/gpt-oss-120b">GPT-OSS 120B</option>
+            <option value="qwen/qwen3.8-27b">QWEN3.8 27B</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Groq API key</span>
+          <input id="cfg-companion-key" type="password" placeholder="gsk_..." autocomplete="off" spellcheck="false">
+        </label>
+        <label class="row">
+          <span>Remove saved key</span>
+          <input id="cfg-companion-clear-key" type="checkbox">
+        </label>
+        <label class="row">
+          <span>Minimum gap</span>
+          <select id="cfg-companion-gap">
+            <option value="60">1 minute</option>
+            <option value="180">3 minutes</option>
+            <option value="300" selected>5 minutes</option>
+            <option value="600">10 minutes</option>
+            <option value="900">15 minutes</option>
+            <option value="1800">30 minutes</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Daily request cap</span>
+          <span class="inline-control"><input id="cfg-companion-daily-cap" type="number" min="1" max="100000" step="10" value="300"> requests</span>
+        </label>
+        <p class="hint">Strictly turn-based: Groq never sends another request until local Mote has replied, and local Mote waits for Cloud Mote. Failover uses 3 Groq models (switch at 90/day each). The minimum gap and daily cap are ceilings, not targets; unused requests are never spent to catch up.</p>
+        <p id="companion-status" class="hint hidden"></p>
+
         <div class="section-title">Weather (NWS)</div>
         <label class="row">
           <span>Weather</span>
@@ -366,6 +432,7 @@
   <script src="/trivia.js?v=2"></script>
   <script src="/tetris.js?v=7"></script>
   <script src="/pet.js?v=5"></script>
-  <script src="/mote.js?v=16"></script>
+  <script src="/companion.js?v=1"></script>
+  <script src="/mote.js?v=17"></script>
 </body>
 </html>

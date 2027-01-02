@@ -155,3 +155,9 @@ html, body.guest-body {
   .guestbook-card { padding: 12px; }
   .corner-btn { padding: 6px 8px; font-size: 11px; }
 }
+
+@media (max-height: 380px) {
+  .stage.guest-stage.companion-active .scene {
+    padding-bottom: clamp(80px, 25vh, 94px);
+  }
+}
