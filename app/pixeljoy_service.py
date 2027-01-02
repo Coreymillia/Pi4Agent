@@ -253,6 +253,22 @@ class PixelJoyService:
                         )
             except Exception:  # noqa: BLE001
                 pass
+        story = getattr(self.manager, "story", None)
+        if story is not None and config.get("story_mode_enabled", False):
+            try:
+                with story._lock:
+                    events = list(story.state.get("recent_events") or [])
+                for entry in events[-1:]:
+                    if isinstance(entry, dict) and entry.get("story"):
+                        candidates.append(
+                            (
+                                int(entry.get("ts") or 0),
+                                str(entry.get("story") or "").strip(),
+                                "",
+                            )
+                        )
+            except Exception:  # noqa: BLE001
+                pass
         companion = getattr(self.manager, "companion", None)
         if companion is not None and config.get("companion_enabled", False):
             try:

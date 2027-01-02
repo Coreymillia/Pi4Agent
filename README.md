@@ -371,8 +371,10 @@ with an endless, persistent quantum adventure and pauses the Cloud Companion.
   the prompt asks for exactly two complete sentences (28–42 words) with no
   repeated phrases and no mid-sentence stop. Post-processing strips prompt-leak
   lines, drops unfinished trailing sentences, collapses repeated words/phrases,
-  removes duplicate/near-duplicate sentences, and falls back to a complete
-  director beat if no complete sentence remains. Story chat uses the same
+  removes duplicate/near-duplicate sentences, omits prior-beat prose from the
+  beat world card, detects cross-beat echo (word overlap or repeated 8-word
+  sequences) and falls back to a complete director beat, and falls back to a
+  complete director beat if no complete sentence remains. Story chat uses the same
   complete-sentence cleanup with a 110-token budget and blank-line stop. Decisions can echo into
   later beats: an earlier choice is injected as a consequence prompt and the
   resulting story summary is stored on that decision. Ghost branches are
@@ -469,8 +471,9 @@ works.
 - **Settings → PixelJoy LED panel (BLE):**
   - **Enable PixelJoy** checkbox (saved; off by default if never configured).
   - **Repeat last message** checkbox (default **off**): off plays each new
-    message once (all chunks) then waits for the next message; on loops the
-    last message until a new one arrives.
+    message once (all chunks), then clears the display / shows a static blank
+    glyph so the panel marquee does not keep looping the final chunk; on loops
+    the last message until a new one arrives.
   - **Scan panels** finds nearby PixelJoy panels (BLE scan ~8s), lists name,
     address, model/size, and RSSI; **Connect** saves address + model PID + name
     and starts the live stream.
@@ -503,7 +506,9 @@ works.
   sent once per new message by default (or looped when Repeat is on). Minimum
   visible length is ~99 text chars per chunk on non-600 panels. A blank spacer
   glyph keeps the scroll seam clean. Mote/companion updates replace the live
-  text immediately; surviving a restart shows the latest saved message.
+  text immediately; surviving a restart shows the latest Story beat when Story
+  mode is active, otherwise the latest Mote/companion message. The helper
+  falls back to scanning by panel name when the saved address is not found.
 - **Implementation:** `app/pixeljoy_service.py` manages scanning, Bluetooth
   power, the persistent live-state file (`data/pixeljoy_live.json`), status
   (`data/pixeljoy_status.json`) and the helper subprocess (log:

@@ -439,6 +439,13 @@ async def stop_panel_playback(pj) -> None:
     from pixeljoy import protocol as P
     try:
         await pj._write(P.clear_drawing_board())
+        await asyncio.sleep(0.15)
+        # Some firmware keeps the marquee activity alive despite the clear
+        # command; replace it with a single static blank glyph so it cannot
+        # loop the last text chunk.
+        blank = P.Glyph([[0] for _ in range(max(1, pj.model.height))])
+        style = P.TextStyle(color=(0, 0, 0), font_mode=0, speed=1)
+        await pj.show_text([blank], style)
         await asyncio.sleep(0.25)
         log.info("cleared panel after play-once message")
     except Exception as exc:  # noqa: BLE001

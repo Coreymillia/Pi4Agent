@@ -1189,3 +1189,22 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   removal, adjacent word/phrase repetition collapse, label stripping, beat
   payload constraints (max_tokens/stop/penalties) and stricter prompt wording.
   All story/playback/thread tests pass.
+
+### PixelJoy reset cause #2 (restart loaded regular thought) + stop-once hardening
+
+- Found why panel played an old "regular rambling" thought after a service
+  restart: `PixelJoyService._latest_message()` only considered Mote history and
+  companion messages, ignoring Story mode. On restart it loaded history[0]
+  ("A cold storm on the horizon...", ts 1798868725) into `pixeljoy_live.json`
+  even though Story mode was active and beat #20 was newer. Fixed: when
+  `story_mode_enabled` is true, include Story `recent_events[-1].story` as a
+  candidate (speaker empty); candidate selection by ts now picks the story beat.
+- PixelJoy panel also stops BLE advertising while looping its marquee; a
+  service restart then cannot reconnect (`BleakDeviceNotFoundError`) until a
+  physical power cycle. Play-once now clears via `CLEAR_DRAWING_BOARD` and then
+  uploads/shows a single static blank glyph (`font_mode=0`, black) so firmware
+  cannot keep looping the final chunk. Live connect scan fallback added
+  previously remains. Test added for Story-mode latest-message precedence.
+- Cross-beat Story echo guard from previous commit kept: `Recent:` removed from
+  beat world card, `story_echoes_recent()` fallback, protagonist prompt; live
+  beats #19/#20 now mention Mote and are complete (no repeat of The Quiet Twin).
