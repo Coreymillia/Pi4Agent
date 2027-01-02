@@ -1389,6 +1389,13 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         if trivia is not None:
             trivia.on_config_updated()
             payload["trivia"] = trivia.state_payload()
+        pet = getattr(self.manager, "pet", None)
+        if pet is not None:
+            snapshot = pet.set_auto_walk(
+                bool((payload.get("config") or {}).get("pet_auto_walk", True)),
+                notify=False,
+            )
+            payload["pet"] = snapshot
         self._send_json(200, payload)
 
     def _handle_mote_close_window(self) -> None:
@@ -1613,7 +1620,17 @@ def main(argv: list[str] | None = None) -> int:
     manager.guest = guest
     trivia = TriviaService(manager, mote.state_dir)
     manager.trivia = trivia
-    manager.pet = PetController()
+
+    def _persist_pet_auto_walk(enabled: bool) -> None:
+        try:
+            mote.update_config({"pet_auto_walk": bool(enabled)})
+        except Exception as exc:
+            log(f"pet: failed to persist auto_walk: {exc}")
+
+    manager.pet = PetController(
+        auto_walk=bool(mote.config.get("pet_auto_walk", True)),
+        on_auto_walk_change=_persist_pet_auto_walk,
+    )
 
     class Server(ThreadingHTTPServer):
         daemon_threads = True

@@ -44,7 +44,9 @@
   let gpPrev = {};
   let gpTimer = null;
   let polling = false;
-  let sentHi = false;
+  let lastAutoWalk = true;
+  let bHoldCount = 0;
+  let bTriggered = false;
 
   function collect() {
     const $ = (id) => document.getElementById(id);
@@ -136,7 +138,11 @@
 
   function playAction(action) {
     if (!els) return;
-    if (action === "boop") {
+    if (action === "toggle_auto_walk") {
+      clearActionClasses();
+      flashExpression(lastAutoWalk ? "happy" : "sleepy", 1400);
+      showEmote(lastAutoWalk ? "ON" : "OFF", "walk");
+    } else if (action === "boop") {
       clearActionClasses();
       setActionClass("pet-action-boop", 600);
       flashExpression("happy", 2500);
@@ -175,6 +181,7 @@
   function applyPetState(data, animateAction = true) {
     if (!data) return;
     const previousSeq = seq;
+    if (data.auto_walk !== undefined) lastAutoWalk = Boolean(data.auto_walk);
     updateMovement(data);
     if (typeof data.seq === "number") {
       const isFirst = seq === null;
@@ -386,17 +393,29 @@
       b: pressed(1),
       x: pressed(2),
       y: pressed(3),
+      lb: pressed(4),
       start: pressed(9),
       back: pressed(8),
     };
     if (now.up && !gpPrev.up) sendAction("hop");
     if (now.down && !gpPrev.down) sendAction("sit");
     if (now.a && !gpPrev.a) sendAction("boop");
-    if (now.b && !gpPrev.b && cfg.onTalk) cfg.onTalk();
     if (now.x && !gpPrev.x) sendAction("zoomies");
     if (now.y && !gpPrev.y) sendAction("look");
+    if (now.lb && !gpPrev.lb) sendAction("toggle_auto_walk");
     if (now.start && !gpPrev.start && cfg.onGames) cfg.onGames();
     if (now.back && !gpPrev.back && cfg.onCycleScene) cfg.onCycleScene();
+    if (!now.b) {
+      bHoldCount = 0;
+      bTriggered = false;
+    } else {
+      bHoldCount += 1;
+      // Require ~180ms of solid press so controller spikes don't open Talk.
+      if (!bTriggered && bHoldCount >= 3) {
+        bTriggered = true;
+        if (cfg.onTalk) cfg.onTalk();
+      }
+    }
     gpPrev = now;
   }
 

@@ -231,6 +231,7 @@ DEFAULT_CONFIG = {
     "trivia_bank_target": 100,
     "trivia_refill_below": 80,
     "trivia_storage_gb": 1.0,
+    "pet_auto_walk": True,
 }
 
 DEFAULT_STATE = {
@@ -439,6 +440,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "nws_feed_enabled",
         "distant_memory_enabled",
         "trivia_enabled",
+        "pet_auto_walk",
     ):
         if key in patch:
             updated[key] = bool(patch[key])

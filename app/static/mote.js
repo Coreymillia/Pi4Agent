@@ -41,6 +41,7 @@
     cfgScreensaverMinutes: $("cfg-screensaver-minutes"),
     cfgDeviceScreen: $("cfg-device-screen"),
     cfgScene: $("cfg-scene"),
+    cfgPetAutoWalk: $("cfg-pet-auto-walk"),
     cfgMoodHoldEnabled: $("cfg-mood-hold-enabled"),
     cfgMoodHold: $("cfg-mood-hold"),
     cfgMoodHoldHours: $("cfg-mood-hold-hours"),
@@ -132,6 +133,8 @@
 
   let chatMessages = [];
   let chatBusy = false;
+  let chatIdleTimer = null;
+  const CHAT_IDLE_MS = 12000;
 
   let readerLoading = false;
   let readerOlderId = null;
@@ -887,6 +890,7 @@
       }`,
     ];
     if (config.device_screen_enabled === false) lines.push('3.5" screen: ignored');
+    lines.push(`Auto walk: ${config.pet_auto_walk === false ? "off" : "on"}`);
     const guest = payload.guest;
     if (guest) {
       const active = Math.max(
@@ -952,6 +956,7 @@
     els.cfgScreensaverMinutes.value = String(Number(config.screensaver_minutes) || 10);
     els.cfgDeviceScreen.checked = config.device_screen_enabled !== false;
     els.cfgScene.value = config.scene || "classic";
+    els.cfgPetAutoWalk.checked = config.pet_auto_walk !== false;
     els.cfgMoodHoldEnabled.checked = Boolean(config.mood_hold_enabled);
     els.cfgMoodHold.value = MOOD_LABELS[config.mood_hold]
       ? config.mood_hold
@@ -1012,6 +1017,7 @@
         screensaver_minutes: Number(els.cfgScreensaverMinutes.value) || 10,
         device_screen_enabled: els.cfgDeviceScreen.checked,
         scene: els.cfgScene.value || "classic",
+        pet_auto_walk: els.cfgPetAutoWalk.checked,
         mood_hold_enabled: els.cfgMoodHoldEnabled.checked,
         mood_hold: els.cfgMoodHold.value || "casual",
         mood_hold_hours: Number(els.cfgMoodHoldHours.value) || 2,
@@ -1167,12 +1173,46 @@
     }
   }
 
+  function clearChatIdle() {
+    if (chatIdleTimer) {
+      clearTimeout(chatIdleTimer);
+      chatIdleTimer = null;
+    }
+  }
+
+  function scheduleChatIdle() {
+    clearChatIdle();
+    if (els.chatOverlay.classList.contains("hidden")) return;
+    if (chatBusy || els.chatInput.value.trim()) return;
+    chatIdleTimer = setTimeout(() => {
+      chatIdleTimer = null;
+      if (els.chatOverlay.classList.contains("hidden")) return;
+      if (chatBusy) {
+        scheduleChatIdle();
+        return;
+      }
+      if (els.chatInput.value.trim()) return;
+      closeChat();
+    }, CHAT_IDLE_MS);
+  }
+
+  function resetChatIdle() {
+    clearChatIdle();
+    scheduleChatIdle();
+  }
+
+  function closeChat() {
+    clearChatIdle();
+    els.chatOverlay.classList.add("hidden");
+  }
+
   function openChat() {
     els.chatOverlay.classList.remove("hidden");
     if (!els.chatMessages.children.length) {
       addChatMessage("note", "Mote is listening.");
     }
     setTimeout(() => els.chatInput.focus(), 60);
+    scheduleChatIdle();
   }
 
   async function sendChat(event) {
@@ -1188,6 +1228,7 @@
     logMoteChat("user", text);
     const replyEl = addChatMessage("assistant", "…");
 
+    clearChatIdle();
     chatBusy = true;
     els.chatInput.disabled = true;
     els.chatSend.disabled = true;
@@ -1275,6 +1316,7 @@
       els.chatSend.disabled = false;
       els.chatInput.focus();
       chatScroll();
+      scheduleChatIdle();
     }
   }
 
@@ -1404,7 +1446,7 @@
   // ---- overlays / fullscreen ------------------------------------------
 
   function closeOverlays() {
-    els.chatOverlay.classList.add("hidden");
+    closeChat();
     els.settingsOverlay.classList.add("hidden");
     els.readerOverlay.classList.add("hidden");
   }
@@ -1554,16 +1596,22 @@
     els.restartMote.addEventListener("click", restartMote);
     els.exitMote.addEventListener("click", exitMote);
 
-    els.chatClose.addEventListener("click", () => els.chatOverlay.classList.add("hidden"));
+    els.chatClose.addEventListener("click", closeChat);
     els.settingsClose.addEventListener("click", () =>
       els.settingsOverlay.classList.add("hidden")
     );
     for (const overlay of [els.chatOverlay, els.settingsOverlay, els.readerOverlay]) {
       overlay.addEventListener("click", (event) => {
-        if (event.target === overlay) overlay.classList.add("hidden");
+        if (event.target !== overlay) return;
+        if (overlay === els.chatOverlay) closeChat();
+        else overlay.classList.add("hidden");
       });
     }
 
+    els.chatInput.addEventListener("input", resetChatIdle);
+    els.chatInput.addEventListener("keydown", resetChatIdle);
+    els.chatInput.addEventListener("pointerdown", resetChatIdle);
+    els.chatOverlay.addEventListener("pointerdown", resetChatIdle);
     els.chatForm.addEventListener("submit", sendChat);
     els.saveSettings.addEventListener("click", saveSettings);
     els.thinkNow.addEventListener("click", thinkNow);

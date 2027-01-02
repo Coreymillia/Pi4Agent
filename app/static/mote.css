@@ -204,6 +204,7 @@ html, body {
 .pet-emote.curious { color: #7256d6; }
 .pet-emote.sleep { color: #5a68c7; }
 .pet-emote.spark { color: #d89600; }
+.pet-emote.walk { color: #1d5c7a; font-size: 14px; letter-spacing: 0.4px; }
 .pet-emote.show { animation: pet-emote-float 1.3s ease-out forwards; }
 @keyframes pet-emote-float {
   0% { opacity: 0; translate: 0 8px; scale: 0.7; }

@@ -549,3 +549,24 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   updated meadow screenshot (`assets/screenshots/mote-meadow.png`). Tested
   shared API movement/boop, local/guest mirroring, face/action reactions on
   SPI + HDMI. Scene left on Meadow for testing.
+
+### Auto walk, Talk auto-close, controller B debounce
+
+- `PetController` now owns `auto_walk` (default true, synced to
+  `mote_config.json:pet_auto_walk`). When no manual source is active and auto is
+  on, it walks a direction for 3.5–8s then flips; pauses briefly for
+  boop/hop/sit/look and for 1.5s after manual movement. `toggle_auto_walk` pet
+  action toggles it from controller LB and persists via MoteEngine callback;
+  Settings → Meadow pet checkbox also syncs it via `/api/mote/config`.
+  Snapshot includes `auto_walk`; clients show ON/OFF emote.
+- Mote page + guest page controller: LB (button 4) toggles auto walk; B Talk now
+  requires ~180ms continuous press (3 polls) before opening, preventing
+  controller spikes/brushes from popping Talk.
+- Talk auto-close on local + guest pages: 12s idle timer closes the overlay when
+  the input is empty; input/key/pointer activity resets it, non-empty draft and
+  active chat streaming keep it open; after reply finishes timer restarts.
+  Guest auto-close goes through closeChat (honours delete-on-close checkbox).
+- Tested: default pet state auto_walk true/moving; toggle_auto_walk action
+  turns config false/true and stops/starts motion; auto-walk tree scrolling
+  visible across screenshots; Talk closed after idle. Bumped
+  `pet.js?v=5`, `mote.js?v=16`, `guest.js?v=11`, `mote.css?v=12`.

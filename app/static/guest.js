@@ -92,6 +92,8 @@
   let toastTimer = null;
   let chatMessages = [];
   let chatBusy = false;
+  let chatIdleTimer = null;
+  const CHAT_IDLE_MS = 12000;
   let lastWeather = null;
   let currentScene = "classic";
   let lastWindowWeatherSig = "";
@@ -734,6 +736,34 @@
     chatMessages = [];
   }
 
+  function clearChatIdle() {
+    if (chatIdleTimer) {
+      clearTimeout(chatIdleTimer);
+      chatIdleTimer = null;
+    }
+  }
+
+  function scheduleChatIdle() {
+    clearChatIdle();
+    if (els.chatOverlay.classList.contains("hidden")) return;
+    if (chatBusy || els.chatInput.value.trim()) return;
+    chatIdleTimer = setTimeout(() => {
+      chatIdleTimer = null;
+      if (els.chatOverlay.classList.contains("hidden")) return;
+      if (chatBusy) {
+        scheduleChatIdle();
+        return;
+      }
+      if (els.chatInput.value.trim()) return;
+      closeChat();
+    }, CHAT_IDLE_MS);
+  }
+
+  function resetChatIdle() {
+    clearChatIdle();
+    scheduleChatIdle();
+  }
+
   async function openChat() {
     els.chatOverlay.classList.remove("hidden");
     els.chatMessages.textContent = "";
@@ -762,9 +792,11 @@
       addChatMessage("note", "Mote is listening.");
     }
     setTimeout(() => els.chatInput.focus(), 60);
+    scheduleChatIdle();
   }
 
   async function closeChat() {
+    clearChatIdle();
     els.chatOverlay.classList.add("hidden");
     if (els.deleteChatCheckbox.checked) {
       await deleteGuestChat();
@@ -780,6 +812,7 @@
     addChatMessage("user", text);
     chatMessages.push({ role: "user", content: text });
     const replyEl = addChatMessage("assistant", "…");
+    clearChatIdle();
     chatBusy = true;
     els.chatInput.disabled = true;
     els.chatSend.disabled = true;
@@ -851,6 +884,7 @@
       els.chatSend.disabled = false;
       els.chatInput.focus();
       chatScroll();
+      scheduleChatIdle();
     }
   }
 
@@ -942,6 +976,10 @@
     els.chatOverlay.addEventListener("click", (event) => {
       if (event.target === els.chatOverlay) closeChat();
     });
+    els.chatInput.addEventListener("input", resetChatIdle);
+    els.chatInput.addEventListener("keydown", resetChatIdle);
+    els.chatInput.addEventListener("pointerdown", resetChatIdle);
+    els.chatOverlay.addEventListener("pointerdown", resetChatIdle);
     els.chatForm.addEventListener("submit", sendChat);
     els.guestbookForm.addEventListener("submit", submitGuestbook);
 
