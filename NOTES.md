@@ -813,4 +813,12 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   L=1 standalone, wildcard pauses thread, returning old subject, similarity
   retry commits only final thought, threads-off old behavior, config normalize;
   all companion/pixeljoy/thread tests pass.
-- Live verification (after deploy): pending.
+- Live verification: deployed; `threads_enabled=True` with companion off.
+  Thought #307 was a wiki wildcard (paused/none active); #308 internal,
+  length `longer`, logged `[thread open: a loose thread]`, archive/history
+  include `thread`/`thread_phase`/`length_mode`, and PixelJoy streamed it with
+  `speaker=''` (no icons). That open was a weighted one-off so active_thread
+  cleared; #309 hit a quotes wildcard (`longer`) and left active_thread empty.
+  Multi-turn hold/drift/release verified in `/tmp/test_threads.py` (live
+  probability will show multi-turn threads over time). Small follow-up
+  `c401cf0` restores original spark-only selection when threads are off.
