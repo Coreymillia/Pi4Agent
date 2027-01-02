@@ -2132,3 +2132,171 @@ html, body {
 .stage.scene-meadow.weather-partly .meadow-clouds span:nth-child(n+6) { opacity: 0.4; }
 /* night sun must stay hidden even when weather-partly / weather-cloudy classes apply */
 .stage.scene-meadow.time-night .meadow-sun { opacity: 0 !important; }
+
+/* ---- Meadow ground props: tiny plants + tetriminos scrolling with the ground ---- */
+.meadow-props {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+  transition: filter 1.5s ease;
+}
+.meadow-prop {
+  position: absolute;
+  transform: scale(var(--prop-scale, 1));
+  transform-origin: bottom center;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.22));
+}
+.plant-sprout {
+  width: 2px;
+  height: 12px;
+  border-radius: 2px;
+  background: #2f7a3a;
+}
+.plant-sprout::before,
+.plant-sprout::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 5px;
+  border-radius: 100% 0 100% 0;
+  background: #5fb85c;
+  top: 0;
+  right: 1px;
+  transform: rotate(-25deg);
+}
+.plant-sprout::after {
+  left: 1px;
+  right: auto;
+  top: 4px;
+  background: #72c96a;
+  transform: scaleX(-1) rotate(-25deg);
+}
+.plant-tuft {
+  width: 13px;
+  height: 10px;
+  border-radius: 55% 55% 35% 35%;
+  background:
+    radial-gradient(circle at 50% 22%, #78cf6e 0 30%, transparent 34%),
+    radial-gradient(circle at 22% 62%, #5bb85a 0 34%, transparent 38%),
+    radial-gradient(circle at 78% 62%, #4fa84c 0 34%, transparent 38%),
+    linear-gradient(180deg, #60b95a, #3d8a3f);
+}
+.plant-mushroom {
+  width: 14px;
+  height: 13px;
+}
+.plant-mushroom::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  bottom: 0;
+  width: 4px;
+  height: 7px;
+  border-radius: 2px;
+  background: #f2e6c8;
+}
+.plant-mushroom::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 8px;
+  border-radius: 8px 8px 3px 3px;
+  background:
+    radial-gradient(circle at 30% 45%, #fff 0 1.4px, transparent 1.9px),
+    radial-gradient(circle at 68% 35%, #fff 0 1.2px, transparent 1.7px),
+    #d96862;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.plant-flower {
+  width: 8px;
+  height: 14px;
+}
+.plant-flower::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  bottom: 0;
+  width: 2px;
+  height: 9px;
+  border-radius: 2px;
+  background: #3d8f44;
+}
+.plant-flower::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffe36e 0 22%, #ffb6cf 24% 58%, #fff 60% 72%, transparent 74%);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
+}
+.meadow-tetrimino {
+  --cell: clamp(6px, 1.7vmin, 9px);
+  position: absolute;
+  display: grid;
+  gap: 1px;
+  transform: rotate(var(--tilt, 0deg));
+  transform-origin: bottom center;
+  opacity: 0.9;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.22));
+}
+.meadow-tetrimino i {
+  display: block;
+  width: var(--cell);
+  height: var(--cell);
+  border-radius: 1.5px;
+  background: var(--piece, #f2c94c);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+.meadow-tetrimino.t-i {
+  grid-template-columns: repeat(4, var(--cell));
+  grid-template-rows: var(--cell);
+}
+.meadow-tetrimino.t-o {
+  grid-template-columns: repeat(2, var(--cell));
+  grid-template-rows: repeat(2, var(--cell));
+}
+.meadow-tetrimino.t-t,
+.meadow-tetrimino.t-s,
+.meadow-tetrimino.t-z,
+.meadow-tetrimino.t-j,
+.meadow-tetrimino.t-l {
+  grid-template-columns: repeat(3, var(--cell));
+  grid-template-rows: repeat(2, var(--cell));
+}
+.meadow-tetrimino.t-t i:nth-child(1) { grid-area: 1 / 2; }
+.meadow-tetrimino.t-t i:nth-child(2) { grid-area: 2 / 1; }
+.meadow-tetrimino.t-t i:nth-child(3) { grid-area: 2 / 2; }
+.meadow-tetrimino.t-t i:nth-child(4) { grid-area: 2 / 3; }
+.meadow-tetrimino.t-s i:nth-child(1) { grid-area: 1 / 2; }
+.meadow-tetrimino.t-s i:nth-child(2) { grid-area: 1 / 3; }
+.meadow-tetrimino.t-s i:nth-child(3) { grid-area: 2 / 1; }
+.meadow-tetrimino.t-s i:nth-child(4) { grid-area: 2 / 2; }
+.meadow-tetrimino.t-z i:nth-child(1) { grid-area: 1 / 1; }
+.meadow-tetrimino.t-z i:nth-child(2) { grid-area: 1 / 2; }
+.meadow-tetrimino.t-z i:nth-child(3) { grid-area: 2 / 2; }
+.meadow-tetrimino.t-z i:nth-child(4) { grid-area: 2 / 3; }
+.meadow-tetrimino.t-j i:nth-child(1) { grid-area: 1 / 1; }
+.meadow-tetrimino.t-j i:nth-child(2) { grid-area: 2 / 1; }
+.meadow-tetrimino.t-j i:nth-child(3) { grid-area: 2 / 2; }
+.meadow-tetrimino.t-j i:nth-child(4) { grid-area: 2 / 3; }
+.meadow-tetrimino.t-l i:nth-child(1) { grid-area: 1 / 3; }
+.meadow-tetrimino.t-l i:nth-child(2) { grid-area: 2 / 1; }
+.meadow-tetrimino.t-l i:nth-child(3) { grid-area: 2 / 2; }
+.meadow-tetrimino.t-l i:nth-child(4) { grid-area: 2 / 3; }
+
+/* ground props follow the same day/dusk/night lighting as the grass */
+.stage.scene-meadow.time-dawn .meadow-props { filter: brightness(0.92) saturate(0.96); }
+.stage.scene-meadow.time-dusk .meadow-props { filter: brightness(0.78) saturate(0.92) sepia(0.1); }
+.stage.scene-meadow.time-night .meadow-props { filter: brightness(0.58) saturate(0.75) hue-rotate(10deg); }

@@ -453,6 +453,11 @@ model instead of Groq:
     render the same sky/weather from the shared `/api/mote/state` celestial
     payload. Night boosts header/weather contrast and keeps the thought bubble
     light for readability.
+  - **Ground props:** tiny plant variants (sprouts, tufts, mushrooms, flowers)
+    and all seven tetrimino shapes (I/O/T/S/Z/J/L, in classic Tetris colors)
+    sit in the foreground grass and scroll by with the existing ground track
+    as Mote walks (no interaction or reactions; just ambient scenery). They
+    follow the same dawn/dusk/night lighting tint.
 - **Mood hold** (settings → **Mood**): off by default (**Normal** — Mote chooses its own mood each thought). Turn **Hold a mood** on to select a mood (Casual / Neutral, Happy, Excited, Curious, Calm, Sad, Cranky / Bad Day, Uneasy / Anxious, Playful, Wistful / Dreamy) and hold it for 1–8 hours (default **2 hours**); it is injected into the thought prompt, forced on saved thoughts, and automatically returns to Normal when the timer expires. A countdown and **Return to Normal** button appear while held. Mood changes the Mote glow, cursor, and button accents; the Window and Meadow scenes only receive subtle border/hover accents so text stays readable.
 - **Tap/click the glass** to count touches; the next thought can notice them.
 - **Sleep schedule** (settings ⚙) pauses thoughts and switches to a near-black

@@ -899,3 +899,26 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   0.971 at 396,333 km. Live SPI+HDMI screenshots verified night meadow: stars,
   centered left-lit waning moon, dark clouds, sun hidden, readable header and
   thought bubble; both Mote windows relaunched.
+
+### Meadow ground props: little plants + tetriminos
+
+- User request: simple ambient things for Mote to come across — random little
+  plants passing by on the ground like clouds, plus some tetriminos; no
+  reactions/interaction needed.
+- Added a `.meadow-props` foreground layer in local + guest Meadow (after
+  flowers, before weather effects) with a standard `.meadow-track`/two
+  `.meadow-set` pair, so it automatically shares tree/grass ground scroll
+  speed/direction (`--pet-scroll-duration`, `--pet-scroll-direction`) and runs
+  while Mote walks/zoomies (auto walk is on).
+- Shared `scene_env.js` `seedMeadowProps()` clones deterministic prop lists into
+  both halves of the seamless track: 6 plants (sprouts, tufts, mushroom,
+  flower) and all 7 tetriminoes (I/O/T/S/Z/J/L) in classic colors, positioned
+  at different bottoms/heights and slight tilts. Plants are CSS-only (stem/
+  leaves, layered green tuft, red mushroom cap with white spots, pink/yellow
+  flower); tetriminoes are CSS grid clusters of 4 inset-shaded cells sized
+  `clamp(6px,1.7vmin,9px)`.
+- CSS applies day/dusk/night brightness/saturation filters like the grass;
+  props stay behind Mote and weather particles. No interaction hooks.
+- Tests: `scene_env.js` Node test remains green; mock headless day/HDMI/night
+  renders show plants + tetriminoes in the foreground grass and dimmed at
+  night. Bumped `scene_env.js?v=3`, `mote.css?v=19`.

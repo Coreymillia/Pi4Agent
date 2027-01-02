@@ -120,6 +120,49 @@
     }
   }
 
+  const PLANT_DEFS = [
+    { kind: "sprout", left: 6, bottom: 5, scale: 1.05 },
+    { kind: "tuft", left: 23, bottom: 12, scale: 1.15 },
+    { kind: "mushroom", left: 41, bottom: 7, scale: 1.0 },
+    { kind: "flower", left: 59, bottom: 13, scale: 1.1 },
+    { kind: "sprout", left: 76, bottom: 6, scale: 1.2 },
+    { kind: "tuft", left: 93, bottom: 14, scale: 1.05 },
+  ];
+  const TETRIS_DEFS = [
+    { kind: "t-i", left: 13, bottom: 20, color: "#45d6e8", tilt: -4 },
+    { kind: "t-o", left: 31, bottom: 17, color: "#f2c94c", tilt: 5 },
+    { kind: "t-t", left: 48, bottom: 22, color: "#b06bff", tilt: -3 },
+    { kind: "t-s", left: 64, bottom: 17, color: "#5fd36a", tilt: 4 },
+    { kind: "t-z", left: 79, bottom: 21, color: "#ff6b6b", tilt: -5 },
+    { kind: "t-j", left: 91, bottom: 16, color: "#4d8dff", tilt: 3 },
+    { kind: "t-l", left: 97, bottom: 22, color: "#ff9f43", tilt: -2 },
+  ];
+
+  function seedMeadowProps() {
+    const sets = document.querySelectorAll(".meadow-props .meadow-set");
+    if (!sets.length || sets[0].childElementCount) return;
+    for (const set of sets) {
+      for (const plant of PLANT_DEFS) {
+        const el = document.createElement("span");
+        el.className = `meadow-prop plant-${plant.kind}`;
+        el.style.left = `${plant.left}%`;
+        el.style.bottom = `${plant.bottom}%`;
+        el.style.setProperty("--prop-scale", String(plant.scale || 1));
+        set.appendChild(el);
+      }
+      for (const tetris of TETRIS_DEFS) {
+        const el = document.createElement("span");
+        el.className = `meadow-tetrimino ${tetris.kind}`;
+        el.style.left = `${tetris.left}%`;
+        el.style.bottom = `${tetris.bottom}%`;
+        el.style.setProperty("--piece", tetris.color);
+        el.style.setProperty("--tilt", `${tetris.tilt || 0}deg`);
+        for (let i = 0; i < 4; i += 1) el.appendChild(document.createElement("i"));
+        set.appendChild(el);
+      }
+    }
+  }
+
   function update(payload) {
     const stage = document.getElementById("stage");
     if (!stage) return;
@@ -158,6 +201,7 @@
 
   function init() {
     seedParticles();
+    seedMeadowProps();
   }
 
   if (document.readyState === "loading") {
