@@ -51,6 +51,19 @@ _BAD_MARKERS = (
     "these rules",
     "night message:",
     "return only",
+    "rest in peace",
+    "rest in eternal",
+    "sleep forever",
+    "never wake",
+    "goodbye",
+    "farewell",
+    "final sleep",
+    "death",
+    "dying",
+    "passed away",
+    "gone forever",
+    "end of the road",
+    "last night",
 )
 
 
@@ -227,7 +240,8 @@ class NightMessageService:
         lines = [
             "You are Mote, a quiet presence resting on a small screen in a dark room while someone sleeps. "
             "Write ONE gentle, pleasant nighttime message for the sleep screen. Use 8 to 18 words, one complete sentence ending with a period. "
-            "Plain ASCII only: no quotes, emojis, markdown, questions, lists, or instructions. Keep it calm, warm, and softly poetic about night, stars, the quiet meadow, rest, or gentle weather. "
+            "Plain ASCII only: no quotes, emojis, markdown, questions, lists, or instructions. Keep it calm, warm, alive, and softly poetic about night, stars, the quiet meadow, rest, or gentle weather. "
+            "Do not mention death, dying, farewells, 'rest in peace', sleeping forever, loneliness, or anything eerie or sad. "
             "Never mention AI, models, prompts, or rules. Do not repeat any recent message.",
             f"Local time: {time_text}. Weather: {weather_text}.",
             f"Recent messages (do not reuse): {recent_text}",
