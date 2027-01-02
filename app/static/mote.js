@@ -75,6 +75,18 @@
     cfgCompanionDailyCap: $("cfg-companion-daily-cap"),
     cfgCompanionLowQuota: $("cfg-companion-low-quota"),
     companionStatus: $("companion-status"),
+    cfgPixeljoyEnabled: $("cfg-pixeljoy-enabled"),
+    cfgPixeljoyColor: $("cfg-pixeljoy-color"),
+    cfgPixeljoyFont: $("cfg-pixeljoy-font"),
+    cfgPixeljoySpeed: $("cfg-pixeljoy-speed"),
+    pixeljoyConnected: $("pixeljoy-connected"),
+    pixeljoyScan: $("pixeljoy-scan"),
+    pixeljoyTest: $("pixeljoy-test"),
+    pixeljoyDisable: $("pixeljoy-disable"),
+    pixeljoyScanResults: $("pixeljoy-scan-results"),
+    pixeljoyBtStatus: $("pixeljoy-bt-status"),
+    pixeljoyBtToggle: $("pixeljoy-bt-toggle"),
+    pixeljoyStatus: $("pixeljoy-status"),
     readChatBtn: $("read-chat-btn"),
     readerOverlay: $("reader-overlay"),
     readerClose: $("reader-close"),
@@ -154,6 +166,10 @@
   let wasMoodHeld = false;
   let initialized = false;
   let companionWasActive = false;
+  let pixeljoyActionBusy = false;
+  let lastPixelJoyState = null;
+  let pixeljoyScanDevices = [];
+  let pixeljoyScanMessage = "";
   const gameActivityId = `mote-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   let lastGameActivity = false;
   let lastGameActivitySent = 0;
@@ -750,6 +766,7 @@
       updateSettingsMeta(payload);
       updateMoodHoldStatus(payload);
       updateCompanionStatus(payload);
+      updatePixelJoyUI(payload);
     } catch (_err) {
       if (!history.length) showPlaceholder("…");
     } finally {
@@ -966,6 +983,242 @@
     els.companionStatus.classList.remove("hidden");
   }
 
+  function syncPixelJoyButtons() {
+    const pj = lastPixelJoyState;
+    const bt = (pj && pj.bluetooth) || {};
+    if (els.pixeljoyScan) els.pixeljoyScan.disabled = pixeljoyActionBusy;
+    if (els.pixeljoyTest) els.pixeljoyTest.disabled = pixeljoyActionBusy;
+    if (els.pixeljoyDisable) {
+      els.pixeljoyDisable.disabled = pixeljoyActionBusy || !(pj && pj.enabled);
+    }
+    if (els.pixeljoyBtToggle) {
+      els.pixeljoyBtToggle.disabled =
+        pixeljoyActionBusy || !bt.available;
+    }
+  }
+
+  function renderPixelJoyScanResults() {
+    const container = els.pixeljoyScanResults;
+    if (!container) return;
+    if (!pixeljoyScanDevices.length && !pixeljoyScanMessage) {
+      container.classList.add("hidden");
+      container.textContent = "";
+      return;
+    }
+    container.classList.remove("hidden");
+    container.textContent = "";
+    if (pixeljoyScanMessage) {
+      const msg = document.createElement("div");
+      msg.className = "pixeljoy-scan-message";
+      msg.textContent = pixeljoyScanMessage;
+      container.appendChild(msg);
+    }
+    for (const device of pixeljoyScanDevices) {
+      const row = document.createElement("div");
+      row.className = "pixeljoy-device";
+      const info = document.createElement("div");
+      info.className = "pixeljoy-device-info";
+      info.textContent = device.name || device.model || "PixelJoy";
+      const sub = document.createElement("span");
+      const modelInfo = device.model_info ? ` ${device.model_info}` : "";
+      sub.textContent = `${device.model || ""}${modelInfo} · ${device.address} · RSSI ${device.rssi}`;
+      info.appendChild(sub);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const pj = lastPixelJoyState;
+      const current =
+        pj &&
+        pj.address &&
+        String(pj.address).toUpperCase() === String(device.address).toUpperCase();
+      btn.textContent = current ? (pj.enabled ? "Connected" : "Saved") : "Connect";
+      btn.disabled = pixeljoyActionBusy || Boolean(current && pj.enabled);
+      btn.addEventListener("click", () => connectPixelJoy(device));
+      row.appendChild(info);
+      row.appendChild(btn);
+      container.appendChild(row);
+    }
+  }
+
+  function updatePixelJoyUI(payload) {
+    if (!payload || !payload.pixeljoy || !els.pixeljoyStatus) return;
+    const pj = payload.pixeljoy;
+    lastPixelJoyState = pj;
+    if (els.pixeljoyConnected) {
+      els.pixeljoyConnected.textContent = pj.configured
+        ? `${pj.name || pj.model} · ${pj.address}`
+        : "Not connected";
+    }
+    const bt = pj.bluetooth || {};
+    if (els.pixeljoyBtStatus) {
+      els.pixeljoyBtStatus.textContent = !bt.available
+        ? "Unavailable"
+        : bt.powered
+          ? "On"
+          : "Off";
+    }
+    if (els.pixeljoyBtToggle) {
+      els.pixeljoyBtToggle.textContent = bt.powered
+        ? "Turn off Bluetooth"
+        : "Turn on Bluetooth";
+    }
+    let status = pj.status || "—";
+    if (pj.last_error && pj.last_error !== pj.status) {
+      status += ` · ${pj.last_error}`;
+    }
+    els.pixeljoyStatus.textContent = status;
+    els.pixeljoyStatus.classList.remove("hidden");
+    if (pixeljoyScanDevices.length || pixeljoyScanMessage) {
+      renderPixelJoyScanResults();
+    }
+    syncPixelJoyButtons();
+  }
+
+  async function pixeljoyRequest(path, body = {}) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (_) {
+      data = {};
+    }
+    if (!res.ok && !data.error) data.error = `HTTP ${res.status}`;
+    return data;
+  }
+
+  async function scanPixelJoy() {
+    if (pixeljoyActionBusy) return;
+    pixeljoyActionBusy = true;
+    pixeljoyScanDevices = [];
+    pixeljoyScanMessage = "Scanning for PixelJoy panels…";
+    renderPixelJoyScanResults();
+    syncPixelJoyButtons();
+    try {
+      const data = await pixeljoyRequest("/api/pixeljoy/scan", { timeout: 8 });
+      pixeljoyScanDevices = Array.isArray(data.devices) ? data.devices : [];
+      pixeljoyScanMessage = data.ok
+        ? ""
+        : data.error || "No PixelJoy panels found.";
+      if (data.pixeljoy) updatePixelJoyUI({ pixeljoy: data.pixeljoy });
+      else renderPixelJoyScanResults();
+      toast(
+        data.ok
+          ? `Found ${pixeljoyScanDevices.length} PixelJoy panel(s)`
+          : pixeljoyScanMessage,
+        !data.ok
+      );
+    } catch (err) {
+      pixeljoyScanMessage = String(err.message || err);
+      toast(pixeljoyScanMessage, true);
+    } finally {
+      pixeljoyActionBusy = false;
+      renderPixelJoyScanResults();
+      syncPixelJoyButtons();
+    }
+  }
+
+  async function connectPixelJoy(device) {
+    if (pixeljoyActionBusy) return;
+    pixeljoyActionBusy = true;
+    renderPixelJoyScanResults();
+    syncPixelJoyButtons();
+    try {
+      const data = await pixeljoyRequest("/api/pixeljoy/connect", {
+        address: device.address,
+        model: device.model,
+        name: device.name || "",
+      });
+      if (data.ok) {
+        if (els.cfgPixeljoyEnabled) els.cfgPixeljoyEnabled.checked = true;
+        if (data.pixeljoy) updatePixelJoyUI({ pixeljoy: data.pixeljoy });
+        toast(`Saved PixelJoy: ${device.name || device.model}`);
+        pollMote();
+      } else {
+        toast(data.error || "Could not connect PixelJoy", true);
+      }
+    } catch (err) {
+      toast(String(err.message || err), true);
+    } finally {
+      pixeljoyActionBusy = false;
+      renderPixelJoyScanResults();
+      syncPixelJoyButtons();
+    }
+  }
+
+  async function disablePixelJoy() {
+    if (pixeljoyActionBusy) return;
+    pixeljoyActionBusy = true;
+    syncPixelJoyButtons();
+    try {
+      const data = await pixeljoyRequest("/api/pixeljoy/enabled", { enabled: false });
+      if (data.ok) {
+        if (els.cfgPixeljoyEnabled) els.cfgPixeljoyEnabled.checked = false;
+        if (data.pixeljoy) updatePixelJoyUI({ pixeljoy: data.pixeljoy });
+        toast("PixelJoy disabled");
+        pollMote();
+      } else {
+        toast(data.error || "Could not disable PixelJoy", true);
+      }
+    } catch (err) {
+      toast(String(err.message || err), true);
+    } finally {
+      pixeljoyActionBusy = false;
+      renderPixelJoyScanResults();
+      syncPixelJoyButtons();
+    }
+  }
+
+  async function testPixelJoy() {
+    if (pixeljoyActionBusy) return;
+    pixeljoyActionBusy = true;
+    syncPixelJoyButtons();
+    toast("Sending test to PixelJoy…");
+    try {
+      const data = await pixeljoyRequest("/api/pixeljoy/test", {});
+      if (data.pixeljoy) updatePixelJoyUI({ pixeljoy: data.pixeljoy });
+      toast(
+        data.ok ? "Test sent to PixelJoy" : data.error || "PixelJoy test failed",
+        !data.ok
+      );
+    } catch (err) {
+      toast(String(err.message || err), true);
+    } finally {
+      pixeljoyActionBusy = false;
+      renderPixelJoyScanResults();
+      syncPixelJoyButtons();
+    }
+  }
+
+  async function togglePixelJoyBluetooth() {
+    if (pixeljoyActionBusy) return;
+    const bt = (lastPixelJoyState && lastPixelJoyState.bluetooth) || {};
+    if (!bt.available) return;
+    const target = !bt.powered;
+    pixeljoyActionBusy = true;
+    syncPixelJoyButtons();
+    toast(target ? "Turning Bluetooth on…" : "Turning Bluetooth off…");
+    try {
+      const data = await pixeljoyRequest("/api/pixeljoy/bluetooth", { enabled: target });
+      if (data.pixeljoy) updatePixelJoyUI({ pixeljoy: data.pixeljoy });
+      toast(
+        data.ok
+          ? `Bluetooth turned ${target ? "on" : "off"}`
+          : data.error || "Bluetooth change failed",
+        !data.ok
+      );
+      if (data.ok) pollMote();
+    } catch (err) {
+      toast(String(err.message || err), true);
+    } finally {
+      pixeljoyActionBusy = false;
+      renderPixelJoyScanResults();
+      syncPixelJoyButtons();
+    }
+  }
+
   function updateSettingsMeta(payload) {
     if (!payload || els.settingsOverlay.classList.contains("hidden")) return;
     const state = payload.state || {};
@@ -1034,6 +1287,16 @@
       lines.push(
         `Cloud companion: ${enabled ? (companionState.mode === "cloud" ? "cloud only" : "local + cloud") : "off"} · Groq ${Number(quota.used_total) || 0}/${Number(companionState.daily_cap) || 300} today` +
           (enabled ? ` · ${compStatus}${pace ? ` · ${pace}` : ""}` : "")
+      );
+    }
+    const pixeljoyState = payload.pixeljoy;
+    if (pixeljoyState) {
+      const bt = pixeljoyState.bluetooth || {};
+      const configured = pixeljoyState.configured
+        ? `${pixeljoyState.name || pixeljoyState.model} (${pixeljoyState.address})`
+        : "no panel saved";
+      lines.push(
+        `PixelJoy: ${pixeljoyState.enabled ? "on" : "off"} · ${configured} · ${pixeljoyState.status || "—"} · Bluetooth ${bt.available ? (bt.powered ? "on" : "off") : "unavailable"}`
       );
     }
     const trivia = payload.trivia;
@@ -1133,9 +1396,18 @@
         ? Number(config.companion_low_quota_percent)
         : 25;
     els.cfgCompanionLowQuota.value = String(lowQuota);
+    els.cfgPixeljoyEnabled.checked = Boolean(config.pixeljoy_enabled);
+    els.cfgPixeljoyColor.value = config.pixeljoy_color || "red";
+    els.cfgPixeljoyFont.value = config.pixeljoy_font_size || "small";
+    els.cfgPixeljoySpeed.value = config.pixeljoy_speed || "normal";
+    const pj = motePayload.pixeljoy || {};
+    pixeljoyScanDevices = Array.isArray(pj.devices) ? pj.devices : [];
+    pixeljoyScanMessage = "";
+    renderPixelJoyScanResults();
     els.settingsOverlay.classList.remove("hidden");
     updateSettingsMeta(motePayload);
     updateCompanionStatus(motePayload);
+    updatePixelJoyUI(motePayload);
   }
 
   async function saveSettings() {
@@ -1180,6 +1452,10 @@
         companion_min_gap_seconds: Number(els.cfgCompanionGap.value) || 300,
         companion_daily_cap: Number(els.cfgCompanionDailyCap.value) || 300,
         companion_clear_groq_key: els.cfgCompanionClearKey.checked,
+        pixeljoy_enabled: els.cfgPixeljoyEnabled.checked,
+        pixeljoy_color: els.cfgPixeljoyColor.value || "red",
+        pixeljoy_font_size: els.cfgPixeljoyFont.value || "small",
+        pixeljoy_speed: els.cfgPixeljoySpeed.value || "normal",
       };
       const lowQuotaRaw = Number(els.cfgCompanionLowQuota.value);
       body.companion_low_quota_percent = Number.isFinite(lowQuotaRaw) ? lowQuotaRaw : 25;
@@ -1202,6 +1478,7 @@
       updateSettingsMeta(data);
       updateMoodHoldStatus(data);
       updateCompanionStatus(data);
+      updatePixelJoyUI(data);
       const savedConfig = data.config || {};
       els.cfgCompanionKey.value = "";
       els.cfgCompanionClearKey.checked = false;
@@ -1768,6 +2045,10 @@
     els.saveSettings.addEventListener("click", saveSettings);
     els.thinkNow.addEventListener("click", thinkNow);
     els.moodReturnNormal.addEventListener("click", returnToNormalMood);
+    els.pixeljoyScan.addEventListener("click", scanPixelJoy);
+    els.pixeljoyTest.addEventListener("click", testPixelJoy);
+    els.pixeljoyDisable.addEventListener("click", disablePixelJoy);
+    els.pixeljoyBtToggle.addEventListener("click", togglePixelJoyBluetooth);
     els.readChatBtn.addEventListener("click", openReader);
     els.readerClose.addEventListener("click", () =>
       els.readerOverlay.classList.add("hidden")

@@ -240,6 +240,14 @@ DEFAULT_CONFIG = {
     "companion_daily_cap": 300,
     "companion_low_quota_percent": 25,
     "companion_bubble_mode": "single",
+    "pixeljoy_enabled": False,
+    "pixeljoy_address": "",
+    "pixeljoy_model": "",
+    "pixeljoy_name": "",
+    "pixeljoy_color": "red",
+    "pixeljoy_font_size": "small",
+    "pixeljoy_speed": "normal",
+    "bluetooth_enabled": True,
 }
 
 DEFAULT_STATE = {
@@ -450,6 +458,8 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "trivia_enabled",
         "pet_auto_walk",
         "companion_enabled",
+        "pixeljoy_enabled",
+        "bluetooth_enabled",
     ):
         if key in patch:
             updated[key] = bool(patch[key])
@@ -526,6 +536,33 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         if bubble_mode not in ("single", "double"):
             raise ValueError("companion_bubble_mode must be single or double")
         updated["companion_bubble_mode"] = bubble_mode
+    if "pixeljoy_address" in patch:
+        address = str(patch["pixeljoy_address"] or "").strip().upper()
+        if address and not re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", address):
+            raise ValueError("pixeljoy_address must be a Bluetooth MAC address")
+        updated["pixeljoy_address"] = address
+    if "pixeljoy_model" in patch:
+        model = str(patch["pixeljoy_model"] or "").strip().split("_", 1)[0].split(" ", 1)[0].upper()
+        if model and not re.fullmatch(r"[A-Za-z0-9]{2,16}", model):
+            raise ValueError("pixeljoy_model must be a model PID like P0AD")
+        updated["pixeljoy_model"] = model
+    if "pixeljoy_name" in patch:
+        updated["pixeljoy_name"] = str(patch["pixeljoy_name"] or "").strip()[:80]
+    if "pixeljoy_color" in patch:
+        color = str(patch["pixeljoy_color"] or "red").strip().lower()
+        if color not in ("red", "green", "blue", "cyan", "yellow", "orange", "purple", "white", "mixed"):
+            raise ValueError("pixeljoy_color is not supported")
+        updated["pixeljoy_color"] = color
+    if "pixeljoy_font_size" in patch:
+        font = str(patch["pixeljoy_font_size"] or "small").strip().lower()
+        if font not in ("small", "medium", "large"):
+            raise ValueError("pixeljoy_font_size must be small, medium, or large")
+        updated["pixeljoy_font_size"] = font
+    if "pixeljoy_speed" in patch:
+        speed = str(patch["pixeljoy_speed"] or "normal").strip().lower()
+        if speed not in ("slow", "normal", "fast"):
+            raise ValueError("pixeljoy_speed must be slow, normal, or fast")
+        updated["pixeljoy_speed"] = speed
     if patch.get("companion_clear_groq_key"):
         updated["companion_groq_api_key"] = ""
     elif "companion_groq_api_key" in patch:
@@ -1095,6 +1132,9 @@ class MoteEngine:
         }
         if companion_payload is not None:
             payload["companion"] = companion_payload
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is not None:
+            payload["pixeljoy"] = pixeljoy.state_payload()
         return payload
 
     def touch(self, count: int = 1) -> dict:
@@ -1133,6 +1173,9 @@ class MoteEngine:
         companion = getattr(self.manager, "companion", None)
         if companion is not None:
             companion.on_config_updated()
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is not None:
+            pixeljoy.on_config_updated()
         return self.get_payload()
 
     def trigger_now(self) -> tuple[bool, str]:
@@ -1343,6 +1386,12 @@ class MoteEngine:
             self._save_state_locked()
 
         total = state["total_thoughts"]
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is not None:
+            try:
+                pixeljoy.send_text(parsed["thought"])
+            except Exception as exc:  # noqa: BLE001
+                log(f"mote: pixeljoy notify failed: {exc}")
         log(
             f"mote: thought #{total} in {elapsed:.1f}s [{parsed['mood']}] ({source}) "
             f"{parsed['thought'][:120]}"

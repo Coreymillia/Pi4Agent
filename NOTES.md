@@ -675,3 +675,49 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   local #3 generated at 18:46:15 and Groq #4 replied at 18:46:18 — **3 seconds**
   once Mote's reply existed; next speaker local with `next_at=0`, pacing mode
   `immediate`. Live single-bubble layout verified on SPI + HDMI.
+
+### PixelJoy BLE scanner/connect + Bluetooth power toggle
+
+- User request: add simplified DaliCam PixelJoy scanner — scan/connect and save
+  for persistent reboots, plus disable / turn-off Bluetooth; omit upside-down
+  FLIP; keep DaliCam colors and text sizes. PixelJoy powered on.
+- Installed `python3-bleak` 0.22.3 (+ `python3-dbus-fast`) via apt on the Pi
+  (PIL already present); `app/pixeljoy` vendored from DaliCam (MIT license
+  included) and `app/pixeljoy_send.py` simplified from DaliCam helper (no flip,
+  always font_mode=1, same 9 colors incl. Mixed/Rainbow, sizes 10/12/16 px,
+  speeds 12/25/50).
+- Added `app/pixeljoy_service.py`: scan subprocess parsing `name/address/model/
+  RSSI`, connect saving address/model/name + enabling in `mote_config.json`,
+  live helper spawning with `data/pixeljoy_live.json` + `data/pixeljoy_status.json`
+  and `logs/pixeljoy.log`, monitor loop auto-restarting helper on boot/service
+  restart, one-shot test stopping/restarting live helper, enable/disable
+  persisted, Pi Bluetooth power toggle via `bluetoothctl power off/on`
+  persisted as `bluetooth_enabled` and applied on service startup. PixelJoy
+  state added to `/api/mote/state`; new local-only endpoints
+  `/api/pixeljoy/{scan,connect,enabled,bluetooth,test}`; MoteEngine thought and
+  companion local/cloud messages push latest text to the panel.
+- UI: Settings → PixelJoy LED panel (BLE) with Enable, connected panel,
+  Scan/Send test/Disable buttons, scan result rows with Connect, Color, Text
+  size, Scroll speed, Bluetooth On/Off toggle, status line; settings meta line.
+  No FLIP control.
+- Live verification on Pi:
+  - Scan found `P0AD_2207` at `5D:8A:CE:21:63:CF` (P0AD 96x16, RSSI -36) while
+    powered on; one-shot `MOTE TEST` succeeded (MTU 512, write=514, 10 glyphs).
+  - Connect saved address/model and started live helper: connected, uploaded
+    chunks (149 chars -> 2 chunks; 83 glyphs, 12.5s next), status
+    `Connected — streaming`.
+  - Test endpoint sent `MOTE TEST` and restarted live helper; changed settings
+    to cyan/Medium/Fast updated live text (`height=12, speed=50`) then restored
+    red/Small/Normal; Disable stopped helper and Enable restarted.
+  - Bluetooth off via endpoint: powered off (`Powered: no`), helper stopped,
+    status `Bluetooth is off`, persisted; service restart kept Bluetooth off
+    and helper stopped. Bluetooth on endpoint powered on and auto-started
+    helper (connected). Service restart with saved panel/Bluetooth on
+    auto-started helper and reconnected (`Connected — streaming`).
+  - Relaunched both Mote windows; settings PixelJoy section rendered cleanly on
+    480×320.
+- Tests: `/tmp/test_pixeljoy.py` mocks subprocess/BT/Popen to cover scan parse,
+  connect persistence, helper spawn/stop, live-state color/size/speed updates
+  (no flip key), send_text, test/disable/enable, Bluetooth off/on guard,
+  persistence config normalization; all companion/worker tests still pass.
+- Bumped `mote.css?v=15`, `mote.js?v=19`.

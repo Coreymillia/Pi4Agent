@@ -87,6 +87,9 @@ models from the UI restarts `llama-server` with the new GGUF.
 - Built `llama.cpp` with `llama-server` at `~/llama.cpp/build/bin/llama-server`
   (or set `PI4AGENT_LLAMA_BIN`).
 - Python 3 (present on Debian/Raspberry Pi OS) and `curl`.
+- Optional PixelJoy BLE panel support: `python3-bleak` and `python3-pil`
+  (`sudo apt-get install -y python3-bleak python3-pil`; already present on the
+  current Pi).
 - Models downloaded with `scripts/download-models.py`.
 
 ## WiFi Guest AP and `/guest` web app
@@ -290,6 +293,59 @@ needed, or second Mote appear until enabled in **Settings → Cloud companion**.
   (default `25`, clamp 0–90). While the companion is enabled it owns
   conversation turns instead of the solo thought loop.
 
+## PixelJoy LED panel (BLE)
+
+Optional BLE LED marquee panel support, simplified from DaliCam's PixelJoy
+bridge. The tested panel is **`P0AD_2207`** (96×16, address
+`5D:8A:CE:21:63:CF`), but any panel in the bundled `devices.json` model table
+works.
+
+- **Settings → PixelJoy LED panel (BLE):**
+  - **Enable PixelJoy** checkbox (saved; off by default if never configured).
+  - **Scan panels** finds nearby PixelJoy panels (BLE scan ~8s), lists name,
+    address, model/size, and RSSI; **Connect** saves address + model PID + name
+    and starts the live stream.
+  - **Connected panel** shows the saved panel; the address/model/name persist
+    in `data/mote_config.json` and the helper auto-connects after service
+    restarts/reboots.
+  - **Send test** sends `MOTE TEST` to the saved panel.
+  - **Disable PixelJoy** stops/ disconnects the BLE stream while keeping the
+    saved panel and Bluetooth on.
+  - **Color:** Red, Green, Blue, Cyan, Yellow, Orange, Purple, White, or
+    Mixed / Rainbow (same 9 presets as DaliCam).
+  - **Text size:** Small (10px), Medium (12px), Large (16px) — same as DaliCam.
+  - **Scroll speed:** Slow (12), Normal (25), Fast (50) — same as DaliCam.
+  - Upside-down **FLIP is intentionally omitted** (text always scrolls left in
+    `font_mode=1`, mounted upright).
+  - **Bluetooth** shows On/Off and toggles the Pi Bluetooth radio
+    (`bluetoothctl power off/on`). The desired state persists across reboots;
+    turning Bluetooth off also pauses PixelJoy and wireless controllers (USB
+    controllers still work). Turning Bluetooth on restarts PixelJoy if enabled.
+- **Content:** the panel shows the latest Mote thought and, when the Cloud
+  Companion is enabled, the latest local/Groq companion message. Long messages
+  are split into panel-sized chunks (≤99 chars on non-600 panels, up to 599 on
+  `support600Txt` panels) and loop on the live BLE connection; a blank spacer
+  glyph keeps the scroll seam clean. Mote/companion updates replace the live
+  text immediately; surviving the reboot shows the latest saved thought.
+- **Implementation:** `app/pixeljoy_service.py` manages scanning, Bluetooth
+  power, the persistent live-state file (`data/pixeljoy_live.json`), status
+  (`data/pixeljoy_status.json`) and the helper subprocess (log:
+  `logs/pixeljoy.log`). `app/pixeljoy_send.py` is a simplified copy of
+  DaliCam's helper (MIT); `app/pixeljoy/` contains the vendored PixelJoy
+  protocol/client package (`LICENSE` included, MIT, Rob Gray). The helper keeps
+  one BLE connection open, forces large write chunks (MTU 512), fits glyphs to
+  the panel height, and reconnects automatically.
+- **Dependency on the Pi:** `python3-bleak` (already installed via apt); Pillow
+  (`python3-pil`) is also required. The server does not run BLE itself — it
+  only launches the helper for scan/test/live modes, and pauses the live helper
+  while scanning/testing.
+- **Config keys:** `pixeljoy_enabled`, `pixeljoy_address`, `pixeljoy_model`,
+  `pixeljoy_name`, `pixeljoy_color`, `pixeljoy_font_size`, `pixeljoy_speed`,
+  `bluetooth_enabled` (default `true`). API: `POST /api/pixeljoy/scan`,
+  `/api/pixeljoy/connect`, `/api/pixeljoy/enabled`, `/api/pixeljoy/bluetooth`,
+  `/api/pixeljoy/test` (local/admin only; guest clients are blocked). PixelJoy
+  state is included in `GET /api/mote/state` under `pixeljoy`.
+
 ## Mote (autonomous presence) — `/mote`
 
 V1 of the art-piece mode, adapted from DaliCam's AutoBot to run on the local
@@ -367,7 +423,9 @@ distant_memory_min_age, trivia_enabled, trivia_bank_target,
 trivia_refill_below, trivia_storage_gb, pet_auto_walk, companion_enabled,
 companion_mode, companion_groq_model, companion_groq_api_key,
 companion_min_gap_seconds, companion_daily_cap, companion_low_quota_percent,
-companion_bubble_mode). Set `PI4AGENT_MOTE=0` to disable the background
+companion_bubble_mode, pixeljoy_enabled, pixeljoy_address, pixeljoy_model,
+pixeljoy_name, pixeljoy_color, pixeljoy_font_size, pixeljoy_speed,
+bluetooth_enabled). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for
@@ -516,6 +574,11 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET` | `/api/pet/state` | Shared Mote pet movement/action state |
 | `POST` | `/api/pet/move` | Set direction (`-1`/`0`/`1`) for a pet source |
 | `POST` | `/api/pet/action` | Trigger `boop`/`hop`/`zoomies`/`sit`/`look`/`toggle_auto_walk` |
+| `POST` | `/api/pixeljoy/scan` | Scan nearby PixelJoy BLE panels |
+| `POST` | `/api/pixeljoy/connect` | Save/connect a scanned panel (`address`, `model`, `name`) |
+| `POST` | `/api/pixeljoy/enabled` | Enable/disable PixelJoy stream (`{"enabled": true|false}`) |
+| `POST` | `/api/pixeljoy/bluetooth` | Turn Pi Bluetooth radio on/off (`{"enabled": true|false}`) |
+| `POST` | `/api/pixeljoy/test` | Send `MOTE TEST` to the saved panel |
 | `GET` | `/api/trivia/state` | Trivia bank counts, storage, generator status |
 | `GET` | `/api/trivia/next?session_id=` | Serve the next unused trivia question |
 | `POST` | `/api/trivia/answer` | Check a trivia answer |
@@ -539,6 +602,9 @@ Pi4Agent/
 │   ├── trivia_facts.py    # curated simple facts for reliable trivia
 │   ├── pet.py             # shared Mote pet movement/action state
 │   ├── companion.py       # optional local+Groq dual-Mote conversation engine
+│   ├── pixeljoy_service.py # BLE PixelJoy scanner/stream + Bluetooth power
+│   ├── pixeljoy_send.py   # simplified PixelJoy helper (scan/test/live stream)
+│   ├── pixeljoy/          # vendored PixelJoy protocol/client (MIT, Rob Gray)
 │   ├── hw_stats.py        # Pi temperature/RAM/load/disk helper
 │   └── static/            # chat/mote/guest pages + typing/trivia/tetris/pet/companion
 ├── scripts/

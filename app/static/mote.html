@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=14">
+  <link rel="stylesheet" href="/mote.css?v=15">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -314,6 +314,62 @@
         <p class="hint">While quota is above the threshold, Groq replies immediately after Mote's reply. Below it, Groq replies switch to timed division across the remaining awake time until reset (never faster than the low-quota min gap). Cloud-only mode always uses the low-quota min gap. Strict turn-taking still applies: Groq never sends another request until local Mote has replied, and the daily cap is a ceiling, not a target.</p>
         <p id="companion-status" class="hint hidden"></p>
 
+        <div class="section-title">PixelJoy LED panel (BLE)</div>
+        <label class="row">
+          <span>Enable PixelJoy</span>
+          <input id="cfg-pixeljoy-enabled" type="checkbox">
+        </label>
+        <label class="row">
+          <span>Connected panel</span>
+          <span id="pixeljoy-connected" class="pixeljoy-connected">Not connected</span>
+        </label>
+        <div class="pixeljoy-actions">
+          <button id="pixeljoy-scan" class="action-btn secondary" type="button">Scan panels</button>
+          <button id="pixeljoy-test" class="action-btn secondary" type="button">Send test</button>
+          <button id="pixeljoy-disable" class="action-btn secondary" type="button">Disable PixelJoy</button>
+        </div>
+        <div id="pixeljoy-scan-results" class="pixeljoy-results hidden"></div>
+        <label class="row">
+          <span>Color</span>
+          <select id="cfg-pixeljoy-color">
+            <option value="red">Red</option>
+            <option value="green">Green</option>
+            <option value="blue">Blue</option>
+            <option value="cyan">Cyan</option>
+            <option value="yellow">Yellow</option>
+            <option value="orange">Orange</option>
+            <option value="purple">Purple</option>
+            <option value="white">White</option>
+            <option value="mixed">Mixed / Rainbow</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Text size</span>
+          <select id="cfg-pixeljoy-font">
+            <option value="small">Small (10px)</option>
+            <option value="medium">Medium (12px)</option>
+            <option value="large">Large (16px)</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Scroll speed</span>
+          <select id="cfg-pixeljoy-speed">
+            <option value="slow">Slow</option>
+            <option value="normal" selected>Normal</option>
+            <option value="fast">Fast</option>
+          </select>
+        </label>
+        <div class="row">
+          <span>Bluetooth</span>
+          <span class="inline-control">
+            <span id="pixeljoy-bt-status">—</span>
+            <button id="pixeljoy-bt-toggle" class="action-btn secondary mini-btn" type="button">Turn off Bluetooth</button>
+          </span>
+        </div>
+        <p class="hint">PixelJoy shows the latest Mote thought or companion reply. Color presets, Mixed/Rainbow, text sizes (10/12/16px), and scroll speeds match DaliCam; upside-down flip is omitted. The connected panel address/model is saved for reboots.</p>
+        <p class="hint">Turning Bluetooth off powers down the Pi Bluetooth radio (PixelJoy and wireless controllers stop until turned back on) and is remembered across reboots. USB controllers still work.</p>
+        <p id="pixeljoy-status" class="hint hidden"></p>
+
         <div class="section-title">Weather (NWS)</div>
         <label class="row">
           <span>Weather</span>
@@ -448,6 +504,6 @@
   <script src="/tetris.js?v=7"></script>
   <script src="/pet.js?v=5"></script>
   <script src="/companion.js?v=2"></script>
-  <script src="/mote.js?v=18"></script>
+  <script src="/mote.js?v=19"></script>
 </body>
 </html>

@@ -1760,3 +1760,69 @@ html, body {
     animation: none;
   }
 }
+
+/* ---- PixelJoy scanner/settings ---- */
+.pixeljoy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pixeljoy-actions .action-btn {
+  flex: 1 1 auto;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.pixeljoy-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pixeljoy-device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0a0e14;
+  font-size: 11.5px;
+}
+.pixeljoy-device-info {
+  min-width: 0;
+  color: #cdd7e3;
+  overflow-wrap: anywhere;
+}
+.pixeljoy-device-info span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.pixeljoy-device button {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(var(--mood-rgb), 0.16);
+  color: #e6edf4;
+  font: inherit;
+  cursor: pointer;
+}
+.pixeljoy-device button:disabled { opacity: 0.55; cursor: default; }
+.mini-btn {
+  padding: 5px 8px !important;
+  font-size: 11px !important;
+}
+.pixeljoy-connected {
+  max-width: 62%;
+  color: #cdd7e3;
+  font-size: 11px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pixeljoy-scan-message {
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 11px;
+}

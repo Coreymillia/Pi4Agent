@@ -38,6 +38,7 @@ try:
     from hw_stats import get_system_stats
     from mote import MoteEngine
     from pet import PetController
+    from pixeljoy_service import PixelJoyService
     from trivia import TriviaService
 except ImportError:  # when imported as app.server from the repo root
     from .companion import CompanionService
@@ -45,6 +46,7 @@ except ImportError:  # when imported as app.server from the repo root
     from .hw_stats import get_system_stats
     from .mote import MoteEngine
     from .pet import PetController
+    from .pixeljoy_service import PixelJoyService
     from .trivia import TriviaService
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -196,6 +198,7 @@ class ModelManager:
         self.guest = None
         self.trivia = None
         self.companion = None
+        self.pixeljoy = None
         self.pet = None
 
     # ---- game activity (pauses background AI while a game is open) -------
@@ -1250,6 +1253,71 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             {"ok": True, "active": active, "games_active": self.manager.games_active()},
         )
 
+    def _handle_pixeljoy_scan(self) -> None:
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is None:
+            self._send_json(503, {"error": "PixelJoy is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        timeout = body.get("timeout", 8)
+        result = pixeljoy.scan(timeout)
+        self._send_json(200 if result.get("ok") else 502, result)
+
+    def _handle_pixeljoy_connect(self) -> None:
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is None:
+            self._send_json(503, {"error": "PixelJoy is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        result = pixeljoy.connect_device(
+            body.get("address", ""),
+            body.get("model", ""),
+            body.get("name", ""),
+        )
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_pixeljoy_enabled(self) -> None:
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is None:
+            self._send_json(503, {"error": "PixelJoy is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        result = pixeljoy.set_enabled(bool(body.get("enabled", False)))
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_pixeljoy_bluetooth(self) -> None:
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is None:
+            self._send_json(503, {"error": "PixelJoy is not available"})
+            return
+        try:
+            body = self._read_json()
+        except ValueError as exc:
+            self._send_json(400, {"error": str(exc)})
+            return
+        result = pixeljoy.set_bluetooth(bool(body.get("enabled", True)))
+        self._send_json(200 if result.get("ok") else 400, result)
+
+    def _handle_pixeljoy_test(self) -> None:
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is None:
+            self._send_json(503, {"error": "PixelJoy is not available"})
+            return
+        result = pixeljoy.test_text()
+        self._send_json(200 if result.get("ok") else 502, result)
+
     def _handle_trivia_session(self) -> None:
         trivia = getattr(self.manager, "trivia", None)
         if trivia is None:
@@ -1365,6 +1433,16 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_trivia_answer()
         elif path == "/api/trivia/scores":
             self._handle_trivia_score_post()
+        elif path == "/api/pixeljoy/scan":
+            self._handle_pixeljoy_scan()
+        elif path == "/api/pixeljoy/connect":
+            self._handle_pixeljoy_connect()
+        elif path == "/api/pixeljoy/enabled":
+            self._handle_pixeljoy_enabled()
+        elif path == "/api/pixeljoy/bluetooth":
+            self._handle_pixeljoy_bluetooth()
+        elif path == "/api/pixeljoy/test":
+            self._handle_pixeljoy_test()
         else:
             self._send_json(404, {"error": "not found"})
 
@@ -1657,6 +1735,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.trivia = trivia
     companion = CompanionService(manager, mote.state_dir)
     manager.companion = companion
+    pixeljoy = PixelJoyService(manager, mote.state_dir)
+    manager.pixeljoy = pixeljoy
 
     def _persist_pet_auto_walk(enabled: bool) -> None:
         try:
@@ -1737,6 +1817,16 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         log("  companion: optional cloud layer off")
+    pixeljoy.start()
+    pj_state = pixeljoy.state_payload()
+    if pj_state.get("enabled"):
+        log(
+            "  pixeljoy: enabled"
+            + (f" -> {pj_state.get('name') or pj_state.get('model')} {pj_state.get('address')}" if pj_state.get("configured") else " (no panel connected yet)")
+            + f" [{pj_state.get('status')}]"
+        )
+    else:
+        log("  pixeljoy: off")
 
     try:
         httpd.serve_forever(poll_interval=0.5)
@@ -1747,6 +1837,7 @@ def main(argv: list[str] | None = None) -> int:
             portal_httpd.shutdown()
             portal_httpd.server_close()
         httpd.server_close()
+        pixeljoy.stop()
         companion.stop()
         trivia.stop()
         mote.stop()

@@ -930,6 +930,12 @@ class CompanionService:
             now = time.time()
             entry = self._append_message_locked("local", cleaned, latest_config, now)
         elapsed = time.monotonic() - t0
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is not None:
+            try:
+                pixeljoy.send_text(cleaned)
+            except Exception as exc:  # noqa: BLE001
+                log(f"companion: pixeljoy notify failed: {exc}")
         log(
             f"companion: local #{entry['id']} in {elapsed:.1f}s: {cleaned[:150]}"
         )
@@ -1076,6 +1082,12 @@ class CompanionService:
                     self.state["last_groq_at"] = int(now)
                     self._save_locked()
                 elapsed = float(result.get("elapsed") or 0.0)
+                pixeljoy = getattr(self.manager, "pixeljoy", None)
+                if pixeljoy is not None:
+                    try:
+                        pixeljoy.send_text(cleaned)
+                    except Exception as exc:  # noqa: BLE001
+                        log(f"companion: pixeljoy notify failed: {exc}")
                 log(
                     f"companion: cloud #{entry['id']} in {elapsed:.1f}s via {model}: "
                     f"{cleaned[:150]}"
