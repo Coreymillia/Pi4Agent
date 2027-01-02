@@ -640,6 +640,13 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 limit = 100
             self._send_json(200, story.journal_entries(limit))
             return
+        if path == "/api/story/chapters":
+            story = getattr(self.manager, "story", None)
+            if story is None:
+                self._send_json(503, {"error": "Story mode is not available"})
+                return
+            self._send_json(200, story.chapters_payload())
+            return
         if path == "/api/story/chat":
             guest = getattr(self.manager, "guest", None)
             if guest is None:

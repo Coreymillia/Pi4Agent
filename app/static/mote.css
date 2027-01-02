@@ -2502,3 +2502,444 @@ html, body {
   .corner-btn { padding: 5px 6px; font-size: 10px; min-height: 29px; }
   .hw-stats { font-size: 8.5px; }
 }
+
+/* ---- Story mode: quantum-condition / location backdrops ---- */
+.story-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.4s ease;
+}
+.stage.story-mode .story-backdrop { opacity: 1; }
+.stage.story-mode .scene { z-index: 3; }
+.stage.sleeping .story-backdrop { opacity: 0; visibility: hidden; }
+.story-bg-layer,
+.story-bg-ring,
+.story-bg-particles {
+  position: absolute;
+  animation-play-state: paused;
+}
+.stage.story-mode .story-bg-layer,
+.stage.story-mode .story-bg-ring,
+.stage.story-mode .story-bg-particles { animation-play-state: running; }
+.story-bg-layer {
+  inset: -12%;
+  opacity: 0.55;
+  transform: translateX(var(--story-shift-x, 0%));
+  filter: hue-rotate(var(--story-hue, 0deg));
+  transition: background 1.2s ease, opacity 1.2s ease, filter 1.2s ease;
+}
+.story-bg-layer.layer-b {
+  opacity: 0.32;
+  mix-blend-mode: screen;
+}
+.story-bg-ring {
+  left: 50%;
+  top: 44%;
+  border-radius: 50%;
+  border: 1px solid rgba(190, 220, 255, 0.24);
+  translate: calc(-50% + var(--story-shift-x, 0%)) -50%;
+  transform: translateX(var(--story-shift-x, 0%));
+  opacity: 0.35;
+  transition: border-color 1.2s ease, opacity 1.2s ease;
+}
+.story-bg-ring.ring-a { width: min(50vmin, 300px); aspect-ratio: 1; }
+.story-bg-ring.ring-b { width: min(78vmin, 460px); aspect-ratio: 1; border-style: dashed; opacity: 0.18; }
+.story-bg-particles {
+  inset: 0;
+  opacity: 0.5;
+  background-repeat: repeat;
+}
+
+/* Superposition — doubled, flickering possibilities */
+.stage[data-story-condition="superposition"] .layer-a {
+  background:
+    radial-gradient(circle at 32% 42%, rgba(76, 198, 255, 0.42), transparent 38%),
+    radial-gradient(circle at 68% 42%, rgba(188, 116, 255, 0.38), transparent 38%);
+  animation: story-pulse 6s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="superposition"] .layer-b {
+  background:
+    radial-gradient(circle at 32% 42%, rgba(188, 116, 255, 0.28), transparent 34%),
+    radial-gradient(circle at 68% 42%, rgba(76, 198, 255, 0.28), transparent 34%);
+  animation: story-pulse 6s -3s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="superposition"] .ring-a { translate: calc(-64% + var(--story-shift-x, 0%)) -50%; animation: story-pulse 5s ease-in-out infinite alternate; }
+.stage[data-story-condition="superposition"] .ring-b { translate: calc(-36% + var(--story-shift-x, 0%)) -50%; animation: story-pulse 5s -2.5s ease-in-out infinite alternate; }
+.stage[data-story-condition="superposition"] .story-bg-particles {
+  background-image: radial-gradient(1.5px 1.5px at 20% 30%, rgba(200,240,255,.75), transparent 65%), radial-gradient(1.5px 1.5px at 70% 60%, rgba(220,190,255,.65), transparent 65%);
+  background-size: 160px 160px;
+  animation: story-drift 22s linear infinite;
+}
+
+/* Entanglement — paired lights linked across the scene */
+.stage[data-story-condition="entanglement"] .layer-a {
+  background:
+    radial-gradient(circle at 24% 38%, rgba(116, 255, 224, 0.7), transparent 5.5%),
+    radial-gradient(circle at 76% 38%, rgba(255, 130, 225, 0.65), transparent 5.5%),
+    linear-gradient(90deg, transparent 24%, rgba(180, 245, 255, 0.22) 50%, transparent 76%);
+  animation: story-pulse 3.4s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="entanglement"] .layer-b {
+  background:
+    radial-gradient(circle at 24% 62%, rgba(255, 130, 225, 0.32), transparent 5%),
+    radial-gradient(circle at 76% 62%, rgba(116, 255, 224, 0.32), transparent 5%),
+    linear-gradient(90deg, transparent 24%, rgba(255, 200, 245, 0.16) 50%, transparent 76%);
+  animation: story-pulse 3.4s -1.7s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="entanglement"] .story-bg-particles {
+  background-image: radial-gradient(1.5px 1.5px at 24% 76%, rgba(160,255,235,.6), transparent 65%), radial-gradient(1.5px 1.5px at 76% 76%, rgba(255,180,240,.55), transparent 65%);
+  background-size: 200px 200px;
+  animation: story-drift 30s linear infinite;
+}
+
+/* Tunneling — a passage through the barrier */
+.stage[data-story-condition="tunneling"] .layer-a {
+  background: radial-gradient(circle at 50% 45%, rgba(80, 160, 255, 0.28), transparent 24%, rgba(15, 20, 55, 0.4) 42%, transparent 66%);
+  animation: story-pulse 5s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="tunneling"] .layer-b {
+  background: radial-gradient(circle at 50% 45%, rgba(120, 255, 220, 0.2), transparent 16%, transparent 34%, rgba(90, 130, 255, 0.16) 50%, transparent 70%);
+  animation: story-tunnel 7s ease-in-out infinite;
+}
+.stage[data-story-condition="tunneling"] .ring-a { animation: story-tunnel-ring 5s ease-in-out infinite; border-color: rgba(120, 210, 255, 0.35); }
+.stage[data-story-condition="tunneling"] .ring-b { animation: story-tunnel-ring 5s -2.5s ease-in-out infinite; border-color: rgba(140, 255, 230, 0.24); }
+.stage[data-story-condition="tunneling"] .story-bg-particles {
+  background-image: radial-gradient(1.2px 1.2px at 50% 45%, rgba(180,230,255,.55), transparent 65%);
+  background-size: 90px 90px;
+  animation: story-drift 16s linear infinite;
+}
+
+/* Observation — a watching iris / vignette */
+.stage[data-story-condition="observation"] .layer-a {
+  background: radial-gradient(circle at 50% 44%, transparent 16%, rgba(245, 225, 180, 0.12) 30%, rgba(20, 16, 40, 0.35) 62%, rgba(4, 6, 12, 0.72) 100%);
+  animation: story-observe 7s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="observation"] .layer-b {
+  background: radial-gradient(circle at 50% 44%, rgba(255, 230, 180, 0.22), transparent 18%, transparent 38%, rgba(140, 90, 255, 0.14) 52%, transparent 74%);
+  animation: story-pulse 5s -2s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="observation"] .ring-a { border-color: rgba(255, 225, 170, 0.35); animation: story-observe-ring 6s ease-in-out infinite; }
+.stage[data-story-condition="observation"] .ring-b { border-color: rgba(200, 170, 255, 0.25); border-style: dotted; }
+.stage[data-story-condition="observation"] .story-bg-particles {
+  background-image: radial-gradient(1.4px 1.4px at 30% 35%, rgba(255,245,220,.55), transparent 65%), radial-gradient(1.2px 1.2px at 75% 62%, rgba(230,200,255,.5), transparent 65%);
+  background-size: 150px 150px;
+  animation: story-drift 34s linear infinite;
+}
+
+/* Probability — unlikely objects drifting upward */
+.stage[data-story-condition="probability"] .layer-a {
+  background:
+    radial-gradient(circle at 20% 70%, rgba(255, 190, 80, 0.3), transparent 24%),
+    radial-gradient(circle at 80% 30%, rgba(255, 110, 190, 0.26), transparent 24%),
+    radial-gradient(circle at 50% 50%, rgba(90, 200, 255, 0.2), transparent 36%);
+  animation: story-pulse 5s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="probability"] .layer-b {
+  background: radial-gradient(circle at 50% 85%, rgba(255, 220, 120, 0.1), transparent 40%);
+  animation: story-pulse 5s -2.5s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="probability"] .story-bg-particles {
+  background-image:
+    radial-gradient(2px 2px at 12% 78%, rgba(255, 210, 90, .85), transparent 65%),
+    radial-gradient(2px 2px at 28% 92%, rgba(255, 120, 180, .75), transparent 65%),
+    radial-gradient(2px 2px at 48% 82%, rgba(120, 220, 255, .8), transparent 65%),
+    radial-gradient(2px 2px at 68% 94%, rgba(180, 150, 255, .75), transparent 65%),
+    radial-gradient(2px 2px at 86% 76%, rgba(130, 255, 190, .75), transparent 65%);
+  background-size: 260px 220px;
+  animation: story-rise 16s linear infinite;
+}
+.stage[data-story-condition="probability"] .ring-a { border-color: rgba(255, 205, 120, 0.25); border-style: dotted; animation: story-pulse 4s ease-in-out infinite alternate; }
+
+/* Decoherence — possibilities settling into dust */
+.stage[data-story-condition="decoherence"] .layer-a {
+  background:
+    linear-gradient(180deg, rgba(120, 110, 95, 0.18), rgba(70, 75, 85, 0.28)),
+    radial-gradient(circle at 30% 35%, rgba(210, 190, 160, 0.22), transparent 32%),
+    radial-gradient(circle at 72% 55%, rgba(130, 150, 170, 0.22), transparent 36%);
+  animation: story-pulse 9s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="decoherence"] .layer-b {
+  background: repeating-linear-gradient(125deg, transparent 0 26px, rgba(210, 200, 180, 0.08) 26px 27px);
+  animation: story-drift 34s linear infinite;
+}
+.stage[data-story-condition="decoherence"] .story-bg-particles {
+  background-image: radial-gradient(1.8px 1.8px at 22% 40%, rgba(230, 220, 200, .5), transparent 65%), radial-gradient(1.4px 1.4px at 66% 65%, rgba(200, 210, 225, .45), transparent 65%);
+  background-size: 170px 170px;
+  animation: story-fall 22s linear infinite;
+}
+.stage[data-story-condition="decoherence"] .ring-a { border-color: rgba(220, 210, 190, 0.2); }
+
+/* Uncertainty — blurred, wavering horizon */
+.stage[data-story-condition="uncertainty"] .layer-a {
+  background:
+    linear-gradient(180deg, transparent 28%, rgba(160, 190, 255, 0.18) 38%, rgba(210, 170, 255, 0.12) 46%, transparent 56%),
+    radial-gradient(circle at 50% 42%, rgba(150, 190, 255, 0.18), transparent 52%);
+  animation: story-waver 5s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="uncertainty"] .layer-b {
+  background: repeating-linear-gradient(180deg, transparent 0 22px, rgba(200, 220, 255, 0.05) 22px 24px);
+  animation: story-waver 7s -3s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="uncertainty"] .ring-a { border-style: dashed; border-color: rgba(170, 200, 255, 0.28); animation: story-waver 6s ease-in-out infinite alternate; }
+.stage[data-story-condition="uncertainty"] .ring-b { border-style: dotted; border-color: rgba(220, 180, 255, 0.2); }
+
+/* No-cloning — imperfect twin silhouettes */
+.stage[data-story-condition="no_cloning"] .layer-a {
+  background: radial-gradient(ellipse at 36% 48%, rgba(120, 190, 255, 0.32), transparent 32%);
+  animation: story-pulse 5s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="no_cloning"] .layer-b {
+  background: radial-gradient(ellipse at 64% 48%, rgba(200, 140, 255, 0.28), transparent 30%);
+  animation: story-pulse 5s -1.2s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="no_cloning"] .ring-a { translate: calc(-58% + var(--story-shift-x, 0%)) -50%; border-color: rgba(130, 200, 255, 0.28); }
+.stage[data-story-condition="no_cloning"] .ring-b { translate: calc(-42% + var(--story-shift-x, 0%)) -50%; border-color: rgba(200, 150, 255, 0.25); border-style: dashed; }
+.stage[data-story-condition="no_cloning"] .story-bg-particles {
+  background-image: radial-gradient(1.4px 1.4px at 38% 45%, rgba(180,225,255,.6), transparent 65%), radial-gradient(1.4px 1.4px at 62% 45%, rgba(230,190,255,.55), transparent 65%);
+  background-size: 150px 150px;
+  animation: story-drift 30s linear infinite;
+}
+
+/* Zeno — frozen rings that almost move */
+.stage[data-story-condition="zeno"] .layer-a {
+  background: radial-gradient(circle at 50% 44%, rgba(140, 220, 255, 0.22), transparent 20%, transparent 40%, rgba(120, 150, 255, 0.12) 56%, transparent 78%);
+  animation: story-zeno 8s ease-in-out infinite;
+}
+.stage[data-story-condition="zeno"] .layer-b {
+  background: repeating-radial-gradient(circle at 50% 44%, transparent 0 34px, rgba(190, 225, 255, 0.07) 34px 36px);
+  transform: translateX(var(--story-shift-x, 0%));
+}
+.stage[data-story-condition="zeno"] .ring-a { border-color: rgba(150, 220, 255, 0.35); animation: story-zeno-ring 10s ease-in-out infinite; }
+.stage[data-story-condition="zeno"] .ring-b { border-color: rgba(190, 210, 255, 0.22); border-style: solid; animation: story-zeno-ring 10s -5s ease-in-out infinite; }
+.stage[data-story-condition="zeno"] .story-bg-particles {
+  background-image: radial-gradient(1.5px 1.5px at 50% 44%, rgba(210,240,255,.6), transparent 65%);
+  background-size: 120px 120px;
+  animation: story-zeno 9s ease-in-out infinite;
+}
+
+/* Time dilation — warped rings and slow drift */
+.stage[data-story-condition="time_dilation"] .layer-a {
+  background:
+    radial-gradient(ellipse at 40% 38%, rgba(255, 190, 110, 0.25), transparent 34%),
+    radial-gradient(ellipse at 68% 58%, rgba(120, 160, 255, 0.26), transparent 38%);
+  animation: story-pulse 8s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="time_dilation"] .layer-b {
+  background: radial-gradient(ellipse at 50% 44%, transparent 24%, rgba(255, 210, 150, 0.12) 40%, transparent 64%);
+  animation: story-warp 10s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="time_dilation"] .ring-a { width: min(58vmin, 340px); transform: rotate(18deg) scaleY(0.55); border-color: rgba(255, 205, 130, 0.3); animation: story-warp 7s ease-in-out infinite alternate; }
+.stage[data-story-condition="time_dilation"] .ring-b { transform: rotate(-24deg) scaleY(0.45); border-color: rgba(150, 190, 255, 0.25); animation: story-warp 9s -4s ease-in-out infinite alternate; }
+.stage[data-story-condition="time_dilation"] .story-bg-particles {
+  background-image: radial-gradient(1.4px 1.4px at 20% 30%, rgba(255,230,180,.45), transparent 65%), radial-gradient(1.4px 1.4px at 75% 65%, rgba(180,210,255,.45), transparent 65%);
+  background-size: 190px 190px;
+  animation: story-drift 40s linear infinite;
+}
+
+/* Interference — rippling wave bands */
+.stage[data-story-condition="interference"] .layer-a {
+  background:
+    repeating-linear-gradient(118deg, transparent 0 30px, rgba(130, 210, 255, 0.13) 30px 42px, transparent 42px 72px),
+    repeating-linear-gradient(62deg, transparent 0 34px, rgba(200, 140, 255, 0.1) 34px 44px, transparent 44px 80px);
+  animation: story-waves 8s linear infinite;
+}
+.stage[data-story-condition="interference"] .layer-b {
+  background: radial-gradient(circle at 50% 44%, rgba(140, 210, 255, 0.18), transparent 48%);
+  animation: story-pulse 5s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="interference"] .ring-a { border-color: rgba(140, 210, 255, 0.28); border-style: double; animation: story-waves-ring 6s ease-in-out infinite; }
+.stage[data-story-condition="interference"] .ring-b { border-color: rgba(200, 150, 255, 0.22); border-style: dashed; animation: story-waves-ring 6s -3s ease-in-out infinite; }
+.stage[data-story-condition="interference"] .story-bg-particles {
+  background-image: repeating-linear-gradient(90deg, transparent 0 44px, rgba(200,230,255,.12) 44px 47px);
+  background-size: 88px 88px;
+  animation: story-drift 24s linear infinite;
+}
+
+/* Vacuum — tiny borrowed bubbles */
+.stage[data-story-condition="vacuum"] .layer-a {
+  background:
+    radial-gradient(circle at 28% 38%, rgba(150, 110, 255, 0.24), transparent 30%),
+    radial-gradient(circle at 70% 60%, rgba(90, 200, 255, 0.24), transparent 32%);
+  animation: story-pulse 6s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="vacuum"] .layer-b {
+  background: radial-gradient(circle at 50% 44%, rgba(220, 200, 255, 0.14), transparent 46%);
+  animation: story-pulse 6s -3s ease-in-out infinite alternate;
+}
+.stage[data-story-condition="vacuum"] .ring-a { width: min(30vmin, 180px); border-color: rgba(200, 180, 255, 0.35); animation: story-bubble 5s ease-in-out infinite; }
+.stage[data-story-condition="vacuum"] .ring-b { width: min(62vmin, 360px); border-color: rgba(150, 210, 255, 0.22); border-style: dotted; animation: story-bubble 7s -3s ease-in-out infinite; }
+.stage[data-story-condition="vacuum"] .story-bg-particles {
+  background-image:
+    radial-gradient(circle at 22% 62%, rgba(190, 240, 255, .65) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 44% 74%, rgba(220, 190, 255, .55) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 70% 58%, rgba(180, 255, 230, .55) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 86% 70%, rgba(200, 190, 255, .5) 0 1.5px, transparent 2px);
+  background-size: 220px 180px;
+  animation: story-rise 18s linear infinite;
+}
+
+@keyframes story-pulse {
+  from { opacity: 0.42; transform: translateX(var(--story-shift-x, 0%)) scale(0.98); }
+  to { opacity: 0.68; transform: translateX(var(--story-shift-x, 0%)) scale(1.03); }
+}
+@keyframes story-drift {
+  from { background-position: 0 0; }
+  to { background-position: 120px 160px; }
+}
+@keyframes story-rise {
+  from { background-position: 0 180px; }
+  to { background-position: 80px -120px; }
+}
+@keyframes story-fall {
+  from { background-position: 0 -80px; }
+  to { background-position: 60px 180px; }
+}
+@keyframes story-tunnel {
+  0%, 100% { transform: translateX(var(--story-shift-x, 0%)) scale(0.9); opacity: 0.3; }
+  50% { transform: translateX(var(--story-shift-x, 0%)) scale(1.08); opacity: 0.6; }
+}
+@keyframes story-tunnel-ring {
+  0%, 100% { scale: 1; opacity: 0.22; }
+  50% { scale: 0.62; opacity: 0.55; }
+}
+@keyframes story-observe {
+  from { opacity: 0.45; }
+  to { opacity: 0.8; }
+}
+@keyframes story-observe-ring {
+  0%, 100% { scale: 1; opacity: 0.25; }
+  50% { scale: 0.93; opacity: 0.5; }
+}
+@keyframes story-waver {
+  from { opacity: 0.32; transform: translateX(var(--story-shift-x, 0%)) skewX(-1deg); }
+  to { opacity: 0.58; transform: translateX(var(--story-shift-x, 0%)) skewX(1deg); }
+}
+@keyframes story-zeno {
+  0%, 45%, 55%, 100% { opacity: 0.42; transform: translateX(var(--story-shift-x, 0%)) scale(1); }
+  50% { opacity: 0.48; transform: translateX(var(--story-shift-x, 0%)) scale(1.005); }
+}
+@keyframes story-zeno-ring {
+  0%, 100% { scale: 1; opacity: 0.28; }
+  50% { scale: 1.01; opacity: 0.34; }
+}
+@keyframes story-warp {
+  from { opacity: 0.38; transform: translateX(var(--story-shift-x, 0%)) rotate(14deg) scaleY(0.6) scale(0.96); }
+  to { opacity: 0.62; transform: translateX(var(--story-shift-x, 0%)) rotate(24deg) scaleY(0.45) scale(1.05); }
+}
+@keyframes story-waves {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 140px 0, -120px 0; }
+}
+@keyframes story-waves-ring {
+  0%, 100% { scale: 1; opacity: 0.25; }
+  50% { scale: 0.9; opacity: 0.45; }
+}
+@keyframes story-bubble {
+  0%, 100% { scale: 0.9; opacity: 0.18; }
+  55% { scale: 1.04; opacity: 0.42; }
+  100% { scale: 1.14; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-bg-layer,
+  .story-bg-ring,
+  .story-bg-particles { animation: none !important; }
+}
+
+/* ---- Story panel: timeline branches + chapter reader ---- */
+.story-branch-card {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 140, 165, 0.2);
+  background: #0c121a;
+}
+.story-branch-card.active {
+  border-color: rgba(var(--mood-rgb), 0.55);
+  background: rgba(var(--mood-rgb), 0.09);
+}
+.story-branch-card.behind { opacity: 0.72; }
+.story-branch-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  color: #e2ebf5;
+  font-size: 12px;
+}
+.story-branch-status {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.story-branch-note {
+  margin-top: 3px;
+  color: #aebccd;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.story-chapter-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 7px;
+}
+.story-chapter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 140, 165, 0.22);
+  background: #0c121a;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.story-chapter-card:hover { border-color: rgba(var(--mood-rgb), 0.45); }
+.story-chapter-card.selected {
+  border-color: rgba(var(--mood-rgb), 0.65);
+  background: rgba(var(--mood-rgb), 0.12);
+}
+.story-chapter-card-head {
+  color: #e6eef8;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.story-chapter-card-summary {
+  color: #aebccd;
+  font-size: 11px;
+  line-height: 1.38;
+}
+.story-chapter-card-meta {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.story-chapter-summary {
+  margin-bottom: 6px;
+  color: #b9c8d8;
+  font-size: 11.5px;
+  font-style: italic;
+  line-height: 1.4;
+}
+.story-timeline-event {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(120, 140, 165, 0.18);
+  background: #0f151e;
+}
+.story-timeline-event + .story-timeline-event { margin-top: 6px; }
+.story-alternate-note {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px dashed rgba(190, 150, 255, 0.35);
+  color: #d9c8ff;
+  font-size: 11px;
+  line-height: 1.4;
+}

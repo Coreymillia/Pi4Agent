@@ -1064,3 +1064,52 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   `mote.js?v=26`, `mote.css?v=23`).
 - Phase 2 continues: playback is in; richer branch/timeline visualizations and
   story-specific visual backdrops remain future options.
+
+### Phase 2 continuation — backdrops, Timeline reader, consequences/mystery tuning
+
+- Added story-condition visual backdrops for Story mode (`story-backdrop` in
+  local+guest HTML with layers/rings/particles; `MoteStoryUI.updateStoryUI`
+  sets `data-story-condition` from `quantum_condition_id` and location-hash CSS
+  vars `--story-shift-x`/`--story-hue`; 12 condition-specific CSS visuals +
+  keyframes; hidden/off outside Story mode, paused while sleeping, reduced
+  motion respected). Existing state infers `quantum_condition_id` from latest
+  event if missing. Mock probability backdrop screenshot verified on 480×320.
+- Timeline & branch reader:
+  - Backend `StoryService.chapters_payload()` reads `story_events.jsonl`,
+    groups beats by chapter, merges chapter summaries, alternate versions,
+    timelines, current chapter; `GET /api/story/chapters` (guest allowed).
+  - Story panel now has **Journal / Timeline / World** tabs. Timeline tab shows
+    active/behind timeline branch cards, alternate versions, chapter cards with
+    summary/beat counts, and a chapter reader selecting any chapter to read its
+    beats (story, location, concept, choice, next plan, narration flavor) plus
+    alternate notes. World tab adds resolved mysteries and decision
+    consequences.
+- Director tuning:
+  - `NARRATION_STYLES` list; excludes recent 3 styles, stores `recent_styles`
+    and per-event `style`; injected as "Narration flavor" + prompt reminder
+    fresh images. Prompt max_tokens stays 85; condense ≤3 sentences.
+  - Decision consequences: 22% or decision/complication beats echo an earlier
+    decision into the prompt; after beat, summary stored as `consequence` +
+    `consequence_chapter` on that decision (or appended consequence record if
+    original aged out). Event includes `echo_choice`.
+  - Mystery resolution: 12% general / 55% mystery beats / 75% chapter
+    transitions can resolve an open mystery (old enough preferred); prompt says
+    reveal answer; commit removes from open mysteries and appends to
+    `resolved_mysteries` with resolution summary/chapter/location; event has
+    `resolved_mystery`; new mystery suppressed when resolving. World tab shows
+    resolved list. Expanded caps (24 decisions/chars, 16 inventory, 24
+    discoveries, 10 open/12 resolved mysteries, 12 timelines/alternates, 10
+    summaries) while prompt card stays compact.
+  - Backend `quantum_condition_id` stored; state payload includes resolved
+    mysteries, condition id. Config unchanged.
+  - HTML/CSS/JS versions bumped: `mote.css?v=24`, `story_ui.js?v=3`.
+- Tests: `test_story.py` extended for chapters_payload, mystery resolution,
+  decision consequences, new state fields; all story/playback/thread/companion/
+  pixeljoy/pet/scene tests pass. Mock Timeline panel tab renders branch cards
+  (screenshot verified); live deployment checked `/api/story/chapters`: chapters
+  1–3 with events/alternates, timelines Q-0/Q-2-40 behind + Q-3-56 active.
+  Live beat #13 (113.9s) included `style='a small object behaving impossibly'`,
+  resolved mystery `What opened the shimmering doorway in the meadow...` into
+  resolved_mysteries, and echo_choice; story reached 13 beats, ch.3 The Weather
+  Between Atoms / The Branching Archive. Existing live state will accumulate
+  resolved mysteries/consequences as new beats generate.

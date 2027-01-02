@@ -41,19 +41,30 @@ STORY_INTERVAL_MAX = 1800
 CHAPTER_LENGTH = 5
 PRESENCE_GAP_SECONDS = 600
 MAX_RECENT_EVENTS = 8
-MAX_INVENTORY = 12
-MAX_DISCOVERIES = 16
-MAX_CHARACTERS = 16
-MAX_MYSTERIES = 8
-MAX_DECISIONS = 12
-MAX_TIMELINES = 8
-MAX_ALTERNATES = 8
+MAX_INVENTORY = 16
+MAX_DISCOVERIES = 24
+MAX_CHARACTERS = 24
+MAX_MYSTERIES = 10
+MAX_RESOLVED_MYSTERIES = 12
+MAX_DECISIONS = 24
+MAX_TIMELINES = 12
+MAX_ALTERNATES = 12
 MAX_FUTURE_HOOKS = 6
-MAX_CHAPTER_SUMMARIES = 6
+MAX_CHAPTER_SUMMARIES = 10
 MAX_RECENT_LOCATIONS = 5
 MAX_RECENT_TITLES = 5
 MAX_PRESENCE_SESSIONS = 60
 MAX_USED_CONCEPTS = 8
+NARRATION_STYLES = [
+    "a quiet physical detail that feels wrong",
+    "a sudden change in the air or light",
+    "a strange sound or a silence that has shape",
+    "a small object behaving impossibly",
+    "a moment where Mote is not sure what he sees",
+    "a voice or sound coming from the wrong direction",
+    "a memory surfacing at the wrong time",
+    "a path or doorway changing shape",
+]
 
 BEAT_KINDS = ("explore", "encounter", "discovery", "complication", "decision", "mystery")
 
@@ -176,10 +187,12 @@ DEFAULT_STORY_STATE = {
     "location": "The Unmeasured Meadow",
     "universe": "Branch Q-0",
     "quantum_condition": "Superposition",
+    "quantum_condition_id": "superposition",
     "plan": "Find the source of the patch of grass that exists in two places at once",
     "inventory": [],
     "discoveries": [],
     "mysteries": [],
+    "resolved_mysteries": [],
     "characters": [],
     "decisions": [],
     "timelines": [
@@ -189,6 +202,7 @@ DEFAULT_STORY_STATE = {
     "recent_events": [],
     "future_hooks": [],
     "used_concepts": [],
+    "recent_styles": [],
     "recent_kinds": [],
     "recent_locations": ["The Unmeasured Meadow"],
     "recent_titles": ["The Anomaly in the Meadow"],
@@ -418,7 +432,7 @@ class StoryService:
                 s[key] = 0
         s["chapter"] = max(1, s.get("chapter", 1))
         s["next_event_id"] = max(1, s.get("next_event_id", 1))
-        for key in ("chapter_title", "location", "universe", "quantum_condition", "plan", "last_error"):
+        for key in ("chapter_title", "location", "universe", "quantum_condition", "quantum_condition_id", "plan", "last_error"):
             s[key] = str(s.get(key) or defaults.get(key, ""))
         if not s["chapter_title"]:
             s["chapter_title"] = defaults["chapter_title"]
@@ -428,23 +442,33 @@ class StoryService:
             s["universe"] = defaults["universe"]
         if not s["quantum_condition"]:
             s["quantum_condition"] = defaults["quantum_condition"]
+        if not s.get("quantum_condition_id"):
+            inferred = ""
+            events = s.get("recent_events") or []
+            if events and isinstance(events[-1], dict):
+                inferred = str(events[-1].get("concept_id") or "")
+            s["quantum_condition_id"] = inferred or defaults["quantum_condition_id"]
         if not s["plan"]:
             s["plan"] = defaults["plan"]
         if not isinstance(s.get("timelines"), list) or not s["timelines"]:
             s["timelines"] = copy.deepcopy(defaults["timelines"])
         for key in (
             "recent_events", "characters", "inventory", "discoveries", "mysteries",
-            "decisions", "alternate_versions", "future_hooks", "chapter_summaries",
-            "used_concepts", "recent_kinds", "recent_locations", "recent_titles",
+            "resolved_mysteries", "decisions", "alternate_versions", "future_hooks",
+            "chapter_summaries", "used_concepts", "recent_styles", "recent_kinds",
+            "recent_locations", "recent_titles",
         ):
             if not isinstance(s.get(key), list):
                 s[key] = []
         s["recent_events"] = [x for x in s["recent_events"] if isinstance(x, dict)][-MAX_RECENT_EVENTS:]
+        s["mysteries"] = [x for x in s["mysteries"] if isinstance(x, dict)][-MAX_MYSTERIES:]
+        s["resolved_mysteries"] = [x for x in s["resolved_mysteries"] if isinstance(x, dict)][-MAX_RESOLVED_MYSTERIES:]
         s["chapter_summaries"] = [x for x in s["chapter_summaries"] if isinstance(x, dict)][-MAX_CHAPTER_SUMMARIES:]
         s["future_hooks"] = [str(x) for x in s["future_hooks"] if str(x).strip()][-MAX_FUTURE_HOOKS:]
         s["recent_locations"] = [str(x) for x in s["recent_locations"] if str(x).strip()][-MAX_RECENT_LOCATIONS:]
         s["recent_titles"] = [str(x) for x in s["recent_titles"] if str(x).strip()][-MAX_RECENT_TITLES:]
         s["used_concepts"] = [str(x) for x in s["used_concepts"] if str(x).strip()][-MAX_USED_CONCEPTS:]
+        s["recent_styles"] = [str(x) for x in s["recent_styles"] if str(x).strip()][-4:]
         s["recent_kinds"] = [str(x) for x in s["recent_kinds"] if str(x).strip()][-4:]
 
     def _save_locked(self) -> None:
@@ -572,6 +596,99 @@ class StoryService:
         self._wake.set()
         return True
 
+    def chapters_payload(self) -> dict:
+        with self._lock:
+            state = copy.deepcopy(self.state)
+        events_by_chapter: dict[int, list[dict]] = {}
+        try:
+            with self.events_path.open("r", encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(event, dict) or not str(event.get("story") or "").strip():
+                        continue
+                    try:
+                        chapter = int(event.get("chapter") or 1)
+                    except (TypeError, ValueError):
+                        chapter = 1
+                    events_by_chapter.setdefault(chapter, []).append(event)
+        except OSError:
+            pass
+        summaries = {
+            int(item.get("chapter") or 0): item
+            for item in (state.get("chapter_summaries") or [])
+            if isinstance(item, dict)
+        }
+        current_chapter = int(state.get("chapter") or 1)
+        alternates = [
+            item for item in (state.get("alternate_versions") or []) if isinstance(item, dict)
+        ]
+        chapter_numbers = sorted(
+            set(events_by_chapter.keys())
+            | set(summaries.keys())
+            | ({current_chapter} if current_chapter else set())
+        )
+        chapters = []
+        for number in chapter_numbers:
+            events = sorted(
+                events_by_chapter.get(number, []),
+                key=lambda ev: (int(ev.get("ts") or 0), int(ev.get("id") or 0)),
+            )
+            title = ""
+            if number in summaries:
+                title = str(summaries[number].get("title") or "")
+            if not title and events:
+                title = str(events[0].get("chapter_title") or "")
+            if not title and number == current_chapter:
+                title = str(state.get("chapter_title") or "")
+            if not title and events:
+                title = str(events[-1].get("location") or f"Chapter {number}")
+            summary = str((summaries.get(number) or {}).get("summary") or "")
+            if not summary and events:
+                summary = str(events[0].get("summary") or "")
+            slim_events = []
+            for ev in events:
+                slim_events.append(
+                    {
+                        "id": int(ev.get("id") or 0),
+                        "ts": int(ev.get("ts") or 0),
+                        "chapter": number,
+                        "chapter_title": ev.get("chapter_title") or title,
+                        "location": ev.get("location") or "",
+                        "universe": ev.get("universe") or "",
+                        "concept_id": ev.get("concept_id") or "",
+                        "concept_name": ev.get("concept_name") or ev.get("quantum_condition") or "",
+                        "kind": ev.get("kind") or "",
+                        "story": ev.get("story") or "",
+                        "choice": ev.get("choice") or "",
+                        "next_plan": ev.get("next_plan") or "",
+                        "style": ev.get("style") or "",
+                    }
+                )
+            chapters.append(
+                {
+                    "chapter": number,
+                    "title": title or f"Chapter {number}",
+                    "summary": summary,
+                    "current": number == current_chapter,
+                    "events": slim_events,
+                    "alternates": [
+                        alt for alt in alternates if int(alt.get("chapter") or 0) == number
+                    ],
+                }
+            )
+        return {
+            "chapters": chapters,
+            "current_chapter": current_chapter,
+            "timelines": state.get("timelines", []),
+            "alternate_versions": alternates,
+        }
+
     def state_payload(self) -> dict:
         config = self._mote_config()
         now = time.time()
@@ -589,6 +706,7 @@ class StoryService:
             "location": state.get("location", ""),
             "universe": state.get("universe", ""),
             "quantum_condition": state.get("quantum_condition", ""),
+            "quantum_condition_id": state.get("quantum_condition_id", "superposition"),
             "plan": state.get("plan", ""),
             "total_beats": state.get("total_beats", 0),
             "last_beat_at": state.get("last_beat_at", 0),
@@ -599,6 +717,7 @@ class StoryService:
             "discoveries": state.get("discoveries", []),
             "characters": state.get("characters", []),
             "mysteries": state.get("mysteries", []),
+            "resolved_mysteries": state.get("resolved_mysteries", []),
             "decisions": state.get("decisions", []),
             "timelines": state.get("timelines", []),
             "alternate_versions": state.get("alternate_versions", []),
@@ -808,6 +927,18 @@ class StoryService:
             beat_bits.append(f"New question: {plan['new_mystery']['question']}")
         if plan.get("mystery_clue"):
             beat_bits.append("Clue for an old question: " + plan["mystery_clue"]["clue"] + ".")
+        if plan.get("resolve_mystery"):
+            beat_bits.append(
+                "A question is finally answered: "
+                + str(plan["resolve_mystery"].get("question") or "")
+                + ". Reveal the answer in this beat."
+            )
+        if plan.get("echo_choice"):
+            echo = plan["echo_choice"]
+            beat_bits.append(
+                f"Consequence of an earlier choice: Mote once chose to {echo.get('choice')}; "
+                "show what that causes now."
+            )
         lines = [
             "You are Mote, a curious explorer in a strange quantum world. Write ONLY two "
             "short sentences of third-person narration about Mote (25 to 45 words). You are "
@@ -819,7 +950,8 @@ class StoryService:
             world,
             " ".join(beat_bits),
             f"Mote decides to {plan['choice_seed'].lower()}.",
-            "Continue the story with what happens now. Write only the narration:",
+            "Narration flavor: " + str(plan.get("style") or "a quiet strange detail") + ".",
+            "Continue the story with what happens now. Use fresh concrete images; write only the narration:",
         ]
         return "\n".join(lines)
 
@@ -1011,6 +1143,41 @@ class StoryService:
             post_beat_count = chapter_beat_count + 1
             post_universe = universe
 
+        recent_styles = state.get("recent_styles") or []
+        style_choices = [
+            item for item in NARRATION_STYLES if item not in recent_styles[-3:]
+        ] or list(NARRATION_STYLES)
+        style = random.choice(style_choices)
+        echo_choice = None
+        resolve_mystery = None
+        if not opening:
+            decisions = [
+                item for item in (state.get("decisions") or [])
+                if isinstance(item, dict) and item.get("choice")
+            ]
+            if decisions and (kind in ("decision", "complication") or random.random() < 0.22):
+                candidates = [item for item in decisions if not item.get("consequence")] or decisions[-6:]
+                if candidates:
+                    chosen_decision = random.choice(candidates)
+                    echo_choice = {
+                        "chapter": chosen_decision.get("chapter"),
+                        "choice": chosen_decision.get("choice"),
+                        "location": chosen_decision.get("location") or "",
+                    }
+            mysteries = [
+                item for item in (state.get("mysteries") or [])
+                if isinstance(item, dict) and item.get("question")
+            ]
+            if mysteries:
+                old_enough = [
+                    item for item in mysteries
+                    if chapter - int(item.get("opened_chapter") or chapter) >= 1
+                ]
+                chance = 0.75 if chapter_transition else (0.55 if kind == "mystery" else 0.12)
+                if random.random() < chance and (old_enough or kind == "mystery"):
+                    resolve_mystery = copy.deepcopy(random.choice(old_enough or mysteries))
+                    new_mystery = None
+
         return {
             "opening": opening,
             "chapter": chapter,
@@ -1035,6 +1202,9 @@ class StoryService:
             "mystery_clue": mystery_clue,
             "new_timeline": new_timeline,
             "alternate": alternate,
+            "style": style,
+            "echo_choice": echo_choice,
+            "resolve_mystery": resolve_mystery,
             "choice_seed": choice_seed,
             "next_seed": next_seed,
             "concept_id": concept["id"],
@@ -1200,6 +1370,7 @@ class StoryService:
             state["location"] = plan["post_location"]
             state["universe"] = plan["post_universe"]
             state["quantum_condition"] = concept["name"]
+            state["quantum_condition_id"] = plan["concept_id"]
             state["plan"] = summarize_story(next_plan, 120)
             state["last_error"] = ""
             state["last_beat_at"] = int(now)
@@ -1212,6 +1383,9 @@ class StoryService:
             kinds = list(state.get("recent_kinds") or [])
             kinds.append(plan["kind"])
             state["recent_kinds"] = kinds[-4:]
+            styles = list(state.get("recent_styles") or [])
+            styles.append(str(plan.get("style") or ""))
+            state["recent_styles"] = styles[-4:]
             locations = list(state.get("recent_locations") or [])
             locations.append(location)
             state["recent_locations"] = locations[-MAX_RECENT_LOCATIONS:]
@@ -1233,6 +1407,30 @@ class StoryService:
                         copy_char["last_seen_beat"] = total_new
                     chars.append(copy_char)
                 state["characters"] = chars[-MAX_CHARACTERS:]
+
+            summary = summarize_story(story, 170)
+
+            if plan.get("resolve_mystery"):
+                target = plan["resolve_mystery"]
+                remaining = []
+                for item in state.get("mysteries") or []:
+                    if isinstance(item, dict) and item.get("id") == target.get("id"):
+                        continue
+                    remaining.append(item)
+                state["mysteries"] = remaining[-MAX_MYSTERIES:]
+                resolved = list(state.get("resolved_mysteries") or [])
+                resolved.append(
+                    {
+                        "id": target.get("id"),
+                        "question": target.get("question") or "",
+                        "opened_chapter": target.get("opened_chapter"),
+                        "resolved_chapter": chapter,
+                        "resolved_location": location,
+                        "resolution": summary,
+                        "concept": concept["name"],
+                    }
+                )
+                state["resolved_mysteries"] = resolved[-MAX_RESOLVED_MYSTERIES:]
 
             if plan.get("new_object"):
                 obj = plan["new_object"]
@@ -1270,6 +1468,33 @@ class StoryService:
                 state["alternate_versions"] = alternates[-MAX_ALTERNATES:]
 
             decisions = list(state.get("decisions") or [])
+            if plan.get("echo_choice"):
+                echo = plan["echo_choice"]
+                matched = False
+                for index, item in enumerate(decisions):
+                    if (
+                        isinstance(item, dict)
+                        and item.get("chapter") == echo.get("chapter")
+                        and item.get("choice") == echo.get("choice")
+                        and not item.get("consequence")
+                    ):
+                        updated = dict(item)
+                        updated["consequence"] = summary
+                        updated["consequence_chapter"] = chapter
+                        decisions[index] = updated
+                        matched = True
+                        break
+                if not matched:
+                    decisions.append(
+                        {
+                            "chapter": echo.get("chapter"),
+                            "location": echo.get("location") or "",
+                            "choice": echo.get("choice"),
+                            "consequence": summary,
+                            "consequence_chapter": chapter,
+                            "ts": int(now),
+                        }
+                    )
             decisions.append(
                 {
                     "chapter": chapter,
@@ -1300,7 +1525,6 @@ class StoryService:
             state["journal_count"] = journal_id
             state["last_journal"] = journal_entry
 
-            summary = summarize_story(story, 170)
             event = {
                 "id": event_id,
                 "ts": int(now),
@@ -1318,7 +1542,12 @@ class StoryService:
                 "next_plan": next_plan,
                 "journal_id": journal_id,
                 "journal": journal_entry["body"],
+                "style": str(plan.get("style") or ""),
             }
+            if plan.get("resolve_mystery"):
+                event["resolved_mystery"] = str(plan["resolve_mystery"].get("question") or "")
+            if plan.get("echo_choice"):
+                event["echo_choice"] = str(plan["echo_choice"].get("choice") or "")
             events = list(state.get("recent_events") or [])
             events.append(event)
             state["recent_events"] = events[-MAX_RECENT_EVENTS:]

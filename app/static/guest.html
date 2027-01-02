@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#05070b">
   <title>Mote Guest</title>
-  <link rel="stylesheet" href="/mote.css?v=23">
+  <link rel="stylesheet" href="/mote.css?v=24">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -71,6 +71,14 @@
         <div class="meadow-fog"></div>
         <div id="meadow-wind" class="meadow-wind"></div>
       </div>
+    </div>
+
+    <div id="story-backdrop" class="story-backdrop" aria-hidden="true">
+      <div class="story-bg-layer layer-a"></div>
+      <div class="story-bg-layer layer-b"></div>
+      <div class="story-bg-ring ring-a"></div>
+      <div class="story-bg-ring ring-b"></div>
+      <div class="story-bg-particles"></div>
     </div>
 
     <div class="scene" id="scene">
@@ -207,9 +215,11 @@
         <div id="story-summary" class="story-summary"></div>
         <div class="story-tabs">
           <button id="story-tab-journal" class="story-tab active" type="button">Journal</button>
+          <button id="story-tab-timeline" class="story-tab" type="button">Timeline</button>
           <button id="story-tab-world" class="story-tab" type="button">World</button>
         </div>
         <div id="story-journal-view" class="story-view"></div>
+        <div id="story-timeline-view" class="story-view hidden"></div>
         <div id="story-world-view" class="story-view hidden"></div>
       </div>
     </div>
@@ -239,7 +249,7 @@
   <script src="/pet.js?v=6"></script>
   <script src="/companion.js?v=2"></script>
   <script src="/scene_env.js?v=3"></script>
-  <script src="/story_ui.js?v=2"></script>
+  <script src="/story_ui.js?v=3"></script>
   <script src="/guest.js?v=15"></script>
 </body>
 </html>

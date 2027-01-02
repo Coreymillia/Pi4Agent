@@ -10,9 +10,13 @@
   let els = null;
   let lastPayload = null;
   let journalEntries = [];
+  let chaptersData = null;
+  let selectedChapter = null;
   let activeTab = "journal";
   let lastJournalCount = -1;
+  let lastChaptersSig = "";
   let loadingJournal = false;
+  let loadingChapters = false;
 
   function collect() {
     const $ = (id) => document.getElementById(id);
@@ -27,8 +31,10 @@
       modeToggle: $("story-mode-toggle"),
       summary: $("story-summary"),
       tabJournal: $("story-tab-journal"),
+      tabTimeline: $("story-tab-timeline"),
       tabWorld: $("story-tab-world"),
       journalView: $("story-journal-view"),
+      timelineView: $("story-timeline-view"),
       worldView: $("story-world-view"),
     };
   }
@@ -167,9 +173,19 @@
         }`
     );
     addListSection(els.worldView, "Unresolved mysteries", mysteries);
+    const resolved = (story.resolved_mysteries || []).map(
+      (m) =>
+        `${m.question || ""} — resolved in ch. ${m.resolved_chapter || "?"}: ${
+          m.resolution || ""
+        }`
+    );
+    addListSection(els.worldView, "Resolved mysteries", resolved);
     addListSection(els.worldView, "Discoveries", story.discoveries || []);
     const decisions = (story.decisions || []).map(
-      (d) => `Ch ${d.chapter || "?"} · ${d.choice || ""}`
+      (d) =>
+        `Ch ${d.chapter || "?"} · ${d.choice || ""}${
+          d.consequence ? ` → ${d.consequence}` : ""
+        }`
     );
     addListSection(els.worldView, "Decisions Mote has made", decisions);
     const timelines = (story.timelines || []).map(
@@ -187,11 +203,140 @@
   }
 
   function setTab(tab) {
-    activeTab = tab === "world" ? "world" : "journal";
+    activeTab = tab === "world" ? "world" : tab === "timeline" ? "timeline" : "journal";
     if (els.tabJournal) els.tabJournal.classList.toggle("active", activeTab === "journal");
+    if (els.tabTimeline) els.tabTimeline.classList.toggle("active", activeTab === "timeline");
     if (els.tabWorld) els.tabWorld.classList.toggle("active", activeTab === "world");
     if (els.journalView) els.journalView.classList.toggle("hidden", activeTab !== "journal");
+    if (els.timelineView) els.timelineView.classList.toggle("hidden", activeTab !== "timeline");
     if (els.worldView) els.worldView.classList.toggle("hidden", activeTab !== "world");
+    if (activeTab === "timeline") {
+      if (!chaptersData) fetchChapters();
+      else renderTimeline();
+    }
+  }
+
+  function chapterReaderText(ev) {
+    const parts = [];
+    if (ev.choice) parts.push(`Choice: ${ev.choice}`);
+    if (ev.next_plan) parts.push(`Next: ${ev.next_plan}`);
+    if (ev.style) parts.push(`Flavor: ${ev.style}`);
+    return parts.join(" · ");
+  }
+
+  function renderTimeline() {
+    if (!els.timelineView) return;
+    els.timelineView.textContent = "";
+    if (loadingChapters && !chaptersData) {
+      els.timelineView.appendChild(el("div", "story-empty", "Reading the timelines…"));
+      return;
+    }
+    if (!chaptersData) {
+      els.timelineView.appendChild(el("div", "story-empty", "No chapters yet."));
+      return;
+    }
+    const timelines = Array.isArray(chaptersData.timelines) ? chaptersData.timelines : [];
+    if (timelines.length) {
+      const section = el("section", "story-world-section story-timeline-branches");
+      section.appendChild(el("h3", "story-section-title", "Timeline branches"));
+      for (const tl of timelines) {
+        const card = el(
+          "div",
+          `story-branch-card ${tl.status === "active" ? "active" : "behind"}`
+        );
+        const head = el("div", "story-branch-head");
+        head.appendChild(el("strong", null, tl.label || tl.id || "branch"));
+        head.appendChild(el("span", "story-branch-status", tl.status || ""));
+        card.appendChild(head);
+        if (tl.note) card.appendChild(el("div", "story-branch-note", tl.note));
+        section.appendChild(card);
+      }
+      els.timelineView.appendChild(section);
+    }
+    const alternates = Array.isArray(chaptersData.alternate_versions)
+      ? chaptersData.alternate_versions
+      : [];
+    if (alternates.length) {
+      const section = el("section", "story-world-section");
+      section.appendChild(el("h3", "story-section-title", "Alternate versions of events"));
+      const list = el("ul", "story-world-list");
+      for (const alt of alternates) {
+        list.appendChild(
+          el("li", null, `Ch ${alt.chapter || "?"} · ${alt.note || ""}`)
+        );
+      }
+      section.appendChild(list);
+      els.timelineView.appendChild(section);
+    }
+    const chapters = Array.isArray(chaptersData.chapters) ? chaptersData.chapters : [];
+    if (!chapters.length) {
+      els.timelineView.appendChild(el("div", "story-empty", "No chapters yet."));
+      return;
+    }
+    if (selectedChapter == null || !chapters.some((c) => c.chapter === selectedChapter)) {
+      selectedChapter =
+        chaptersData.current_chapter != null
+          ? chaptersData.current_chapter
+          : chapters[chapters.length - 1].chapter;
+    }
+    const chapterList = el("section", "story-world-section");
+    chapterList.appendChild(el("h3", "story-section-title", "Chapter reader"));
+    const list = el("div", "story-chapter-list");
+    for (const ch of chapters) {
+      const btn = el("button", `story-chapter-card${ch.chapter === selectedChapter ? " selected" : ""}`, "");
+      btn.type = "button";
+      btn.appendChild(el("div", "story-chapter-card-head", `CH ${ch.chapter} · ${ch.title || ""}${ch.current ? " · current" : ""}`));
+      if (ch.summary) btn.appendChild(el("div", "story-chapter-card-summary", ch.summary));
+      btn.appendChild(el("div", "story-chapter-card-meta", `${(ch.events || []).length} beat${(ch.events || []).length === 1 ? "" : "s"}${ch.alternates && ch.alternates.length ? ` · ${ch.alternates.length} alternate` : ""}`));
+      btn.addEventListener("click", () => {
+        selectedChapter = ch.chapter;
+        renderTimeline();
+      });
+      list.appendChild(btn);
+    }
+    chapterList.appendChild(list);
+    els.timelineView.appendChild(chapterList);
+
+    const chosen = chapters.find((c) => c.chapter === selectedChapter) || chapters[chapters.length - 1];
+    const reader = el("section", "story-world-section story-chapter-reader");
+    reader.appendChild(el("h3", "story-section-title", `Reading — CH ${chosen.chapter} · ${chosen.title || ""}`));
+    if (chosen.summary) reader.appendChild(el("div", "story-chapter-summary", chosen.summary));
+    for (const ev of chosen.events || []) {
+      const card = el("article", "story-timeline-event");
+      card.appendChild(
+        el(
+          "div",
+          "story-journal-head",
+          `#${ev.id || "?"} · ${fmtWhen(ev.ts)} · ${ev.location || ""} · ${ev.concept_name || ""}`
+        )
+      );
+      card.appendChild(el("p", "story-journal-body", ev.story || ""));
+      const meta = chapterReaderText(ev);
+      if (meta) card.appendChild(el("div", "story-journal-concept", meta));
+      reader.appendChild(card);
+    }
+    for (const alt of chosen.alternates || []) {
+      reader.appendChild(el("div", "story-alternate-note", `Alternate: ${alt.note || ""}`));
+    }
+    els.timelineView.appendChild(reader);
+  }
+
+  async function fetchChapters() {
+    if (loadingChapters) return;
+    loadingChapters = true;
+    renderTimeline();
+    try {
+      const res = await fetch("/api/story/chapters", { cache: "no-store" });
+      if (res.ok) {
+        chaptersData = await res.json();
+        lastChaptersSig = `${chaptersData.current_chapter || 0}:${(chaptersData.chapters || []).reduce((n, c) => n + (c.events || []).length, 0)}`;
+      }
+    } catch (_) {
+      /* ignore */
+    } finally {
+      loadingChapters = false;
+      renderTimeline();
+    }
   }
 
   async function fetchJournal() {
@@ -217,6 +362,7 @@
     const story = storyFrom(lastPayload);
     renderSummary(story);
     renderWorld(story);
+    if (activeTab === "timeline") renderTimeline();
     if (els.modeToggle) {
       els.modeToggle.classList.toggle("hidden", cfg.mode !== "local");
     }
@@ -228,6 +374,7 @@
     setTab(activeTab);
     renderOverlay();
     fetchJournal();
+    if (activeTab === "timeline") fetchChapters();
   }
 
   function closePanel() {
@@ -279,6 +426,7 @@
       });
     }
     if (els.tabJournal) els.tabJournal.addEventListener("click", () => setTab("journal"));
+    if (els.tabTimeline) els.tabTimeline.addEventListener("click", () => setTab("timeline"));
     if (els.tabWorld) els.tabWorld.addEventListener("click", () => setTab("world"));
     if (els.modeToggle) {
       els.modeToggle.addEventListener("click", () => setStoryMode(false));
@@ -297,6 +445,24 @@
     const story = storyFrom(payload);
     const enabled = Boolean(story && story.enabled);
     els.stage.classList.toggle("story-mode", enabled);
+    if (enabled && story) {
+      const condition =
+        story.quantum_condition_id ||
+        (story.latest_event && story.latest_event.concept_id) ||
+        "superposition";
+      els.stage.dataset.storyCondition = condition;
+      const loc = String(story.location || "");
+      let hash = 0;
+      for (let i = 0; i < loc.length; i += 1) hash = (hash * 31 + loc.charCodeAt(i)) >>> 0;
+      els.stage.style.setProperty("--story-shift-x", `${(hash % 17) - 8}%`);
+      els.stage.style.setProperty("--story-hue", `${hash % 36}deg`);
+      els.stage.style.setProperty("--story-location-hash", String(hash % 100));
+    } else {
+      delete els.stage.dataset.storyCondition;
+      els.stage.style.removeProperty("--story-shift-x");
+      els.stage.style.removeProperty("--story-hue");
+      els.stage.style.removeProperty("--story-location-hash");
+    }
     if (els.storyBtn) {
       els.storyBtn.classList.toggle("active", enabled);
       els.storyBtn.title = enabled
@@ -320,6 +486,12 @@
       if (count !== lastJournalCount) {
         lastJournalCount = count;
         fetchJournal();
+      }
+      const chaptersSig = story
+        ? `${Number(story.chapter) || 0}:${Number(story.total_beats) || 0}`
+        : "0:0";
+      if (chaptersSig !== lastChaptersSig && (activeTab === "timeline" || chaptersData)) {
+        fetchChapters();
       }
     }
     return enabled;

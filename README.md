@@ -333,11 +333,40 @@ with an endless, persistent quantum adventure and pauses the Cloud Companion.
 - **Never acknowledges machinery:** prompts define Mote as an explorer (not an
   AI assistant), ban mention of AI/models/prompts/chapters/story generation,
   and allow Mote to be confused, surprised, or mistaken.
+- **Visual backdrops (by quantum condition + location):** while Story mode is
+  active, a `story-backdrop` layer draws condition-specific ambient visuals
+  behind the Mote/bubble in any scene: superposition (doubled flickering
+  possibilities), entanglement (paired linked lights), tunneling (pulsing
+  portal rings), observation (watching iris/vignette), probability (unlikely
+  objects drifting upward), decoherence (settling dust/haze), uncertainty
+  (wavering bands), no-cloning (imperfect twin shapes), Zeno (frozen rings),
+  time dilation (warped rings/light), interference (moving wave bands), and
+  vacuum fluctuations (borrowed bubbles). The location string also hashes into
+  a per-location shift/hue so the same condition varies by place. Animations
+  pause when Story mode is off or sleeping, and respect reduced-motion.
 - **Journal:** every beat appends a first-person private entry to
   `data/story_journal.jsonl` (chapter, title, location, universe, concept, and
-  personal thought/detail). Settings/Story panel → **Journal** shows newest
-  first; **World** shows current situation, inventory, characters, mysteries,
-  discoveries, decisions, timelines, alternate versions, and chapter memories.
+  personal thought/detail). The Story panel has three tabs:
+  - **Journal:** newest-first private entries.
+  - **Timeline:** timeline branch cards (active/behind branches), alternate
+    versions of events, and a **chapter reader** — chapter cards with summaries
+    and beat counts; selecting a chapter shows every archived beat (story,
+    location, concept, choice, next plan, narration flavor) plus alternate
+    notes. Backed by `GET /api/story/chapters`.
+  - **World:** current situation, inventory, characters, unresolved and
+    **resolved mysteries** with answers, discoveries, decisions (including
+    recorded consequences), timelines, alternate versions, and chapter memories.
+- **Narration tuning & consequences:** each beat gets a rotating narration
+  flavor (quiet wrong detail, sudden light/air change, wrong-direction sound,
+  impossible object, uncertain perception, etc.) to diversify Qwen's prose.
+  Decisions can echo into later beats: an earlier choice is injected as a
+  consequence prompt and the resulting story summary is stored on that
+  decision. Open mysteries gain clues, and are resolved periodically (higher
+  chance on mystery beats and chapter transitions): the question leaves the
+  open list and is stored with its answer in `resolved_mysteries`. State caps
+  were expanded (24 decisions/characters, 16 inventory, 24 discoveries, 10 open
+  mysteries, 12 resolved, 12 timelines/alternates, 10 chapter summaries) while
+  prompt world cards stay compact.
 - **Story chat:** when Story mode is on, **Talk** switches to Story Mote. The
   prompt gets the live world card plus separate per-session story chat history
   (stored in `guest.db`'s `story_chats` table, never merged into world state).
@@ -400,6 +429,7 @@ stops playback and returns to live.
 
 - `GET /api/story/state` — current story payload
 - `GET /api/story/journal?limit=100` — journal entries newest first
+- `GET /api/story/chapters` — chapters/beats, timeline branches, alternate versions for the Timeline reader
 - `GET /api/story/chat?session_id=` — story chat history
 - `POST /api/story/chat` — stream story chat (`session_id`, `message`)
 - `POST /api/story/chat/delete` — clear a story conversation
