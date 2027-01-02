@@ -1116,12 +1116,12 @@ class StoryService:
         if plan.get("new_character"):
             ch = plan["new_character"]
             beat_bits.append(
-                f"New character: {ch['name']} ({ch['note']}; {ch['status']})."
+                f"Someone Mote meets: {ch['name']} ({ch['note']}; {ch['status']})."
             )
         elif plan.get("existing_character"):
             ch = plan["existing_character"]
             beat_bits.append(
-                f"Returns: {ch.get('name')} - {ch.get('note') or ch.get('status')}."
+                f"Returns to Mote: {ch.get('name')} - {ch.get('note') or ch.get('status')}."
             )
         if plan.get("new_object"):
             beat_bits.append(f"Object: {plan['new_object']}.")
@@ -1151,7 +1151,9 @@ class StoryService:
             "You are Mote, a curious explorer in a strange quantum world. Write ONLY two "
             "complete sentences of third-person narration about Mote (28 to 42 words total). "
             "End the second sentence with a period. Never stop mid-sentence. Use plain "
-            "ASCII, no labels, no markdown, no lists, no questions. Show one concrete action "
+            "ASCII, no labels, no markdown, no lists, no questions. Mote must be the subject "
+            "of the first sentence; other characters are only people or creatures Mote meets, "
+            "never the protagonist or narrator. Show one concrete action "
             "and one strange physical detail. Use fresh words and images: do not repeat "
             "words, phrases, sentences, or wording from the notes or earlier beats. You are "
             "not an AI assistant. Never mention AI, models, prompts, chapters, story "
