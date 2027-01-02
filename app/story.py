@@ -47,7 +47,7 @@ MAX_CHARACTERS = 24
 MAX_MYSTERIES = 10
 MAX_RESOLVED_MYSTERIES = 12
 MAX_DECISIONS = 24
-MAX_TIMELINES = 12
+MAX_TIMELINES = 16
 MAX_ALTERNATES = 12
 MAX_FUTURE_HOOKS = 6
 MAX_CHAPTER_SUMMARIES = 10
@@ -55,6 +55,9 @@ MAX_RECENT_LOCATIONS = 5
 MAX_RECENT_TITLES = 5
 MAX_PRESENCE_SESSIONS = 60
 MAX_USED_CONCEPTS = 8
+STORY_BEAT_MAX_TOKENS = 110
+STORY_CHAT_MAX_TOKENS = 110
+STORY_STOP_SEQUENCES = ["\n\n", "\nSTORY:", "\nJOURNAL:", "\nCHOICE:", "\nNEXT:"]
 NARRATION_STYLES = [
     "a quiet physical detail that feels wrong",
     "a sudden change in the air or light",
@@ -233,6 +236,26 @@ def choice_sentence(text: str) -> str:
     return "Mote chooses to " + phrase
 
 
+_PROMPT_LEAK_LINE = re.compile(
+    r"^(?:story|journal|choice|next)\s*[:.-]"
+    r"|^(?:quantum seed|plan\s*:|recent\s*:|beat\s*:|choice mote makes\s*:|"
+    r"narration flavor\s*:|continue the story|you are mote|write only\s+two|"
+    r"new character\s*:|returns\s*:|object\s*:|new question\s*:|"
+    r"clue for an old question\s*:|a question is finally answered\s*:|"
+    r"consequence of an earlier choice\s*:|ghost branch leakage\s*:)",
+    re.I,
+)
+
+
+def _is_prompt_leak_line(line: str) -> bool:
+    stripped = str(line or "").strip()
+    if not stripped:
+        return True
+    if re.match(r"^(STORY|JOURNAL|CHOICE|NEXT)\s*[:.-]", stripped, re.I):
+        return False
+    return bool(_PROMPT_LEAK_LINE.match(stripped))
+
+
 def parse_story_reply(content: str) -> dict:
     raw = str(content or "").replace("\r\n", "\n").replace("\r", "\n")
     fields = {"STORY": "", "JOURNAL": "", "CHOICE": "", "NEXT": ""}
@@ -245,6 +268,8 @@ def parse_story_reply(content: str) -> dict:
             fields[current] = (match.group(2) or "").strip()
             continue
         if current and stripped:
+            if current == "STORY" and _is_prompt_leak_line(stripped):
+                continue
             fields[current] = (fields[current] + " " + stripped).strip()
     story_raw = fields["STORY"]
     if not story_raw:
@@ -253,11 +278,13 @@ def parse_story_reply(content: str) -> dict:
             stripped = line.strip()
             if re.match(r"^(STORY|JOURNAL|CHOICE|NEXT)\s*[:.-]", stripped, re.I):
                 continue
-            if stripped:
+            if stripped and not _is_prompt_leak_line(stripped):
                 lines.append(stripped)
         story_raw = " ".join(lines)
+    story_clean = story_raw.strip()
     return {
-        "story": condense_story(story_raw, max_sentences=3, max_chars=420),
+        "story": condense_story(story_raw, max_sentences=2, max_chars=420),
+        "truncated": bool(story_clean and not _story_sentence_complete(story_clean)),
         "journal": clean_story_text(fields["JOURNAL"], 300) if fields["JOURNAL"] else "",
         "choice": clean_story_text(fields["CHOICE"], 100) if fields["CHOICE"] else "",
         "next": clean_story_text(fields["NEXT"], 100) if fields["NEXT"] else "",
@@ -266,6 +293,12 @@ def parse_story_reply(content: str) -> dict:
 
 def clean_story_text(text: str, max_chars: int) -> str:
     cleaned = clean_ascii(str(text or ""), max_chars)
+    cleaned = re.sub(
+        r"^(?:STORY|JOURNAL|CHOICE|NEXT)\s*[:.-]\s*",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    ).strip()
     if not cleaned:
         return ""
     bad_markers = (
@@ -310,31 +343,108 @@ def _story_word_set(text: str) -> set[str]:
     return {w for w in words if len(w) >= 3 and w not in _STORY_STOPWORDS}
 
 
+def _split_story_sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?])\s+", str(text or "").strip())
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _story_sentence_complete(sentence: str) -> bool:
+    return bool(re.search(r"[.!?][\"')}\]]*$", str(sentence or "").strip()))
+
+
+def _collapse_repeats(text: str) -> str:
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
+    previous = None
+    rounds = 0
+    while value != previous and rounds < 4:
+        previous = value
+        rounds += 1
+        value = re.sub(
+            r"\b([A-Za-z][A-Za-z'-]{1,})\b(?:\s+\1\b)+",
+            r"\1",
+            value,
+            flags=re.IGNORECASE,
+        )
+        value = re.sub(
+            r"\b((?:[A-Za-z][A-Za-z'-]*\s+){2,6}[A-Za-z][A-Za-z'-]*)\b"
+            r"(?:\s+\1\b)+",
+            r"\1",
+            value,
+            flags=re.IGNORECASE,
+        )
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def _trim_long_sentence(sentence: str, max_chars: int) -> str:
+    trimmed = clean_ascii(str(sentence or ""), max_chars)
+    trimmed = trimmed.rstrip(" ,;:-")
+    if _story_sentence_complete(trimmed):
+        return trimmed
+    for separator in (", ", "; ", ": "):
+        pos = trimmed.rfind(separator)
+        if pos >= max(30, max_chars // 3):
+            trimmed = trimmed[:pos].rstrip(" ,;:-")
+            break
+    return trimmed + "." if trimmed else ""
+
+
 def condense_story(text: str, max_sentences: int = 3, max_chars: int = 420) -> str:
-    cleaned = clean_story_text(text, max_chars + 160)
+    cleaned = clean_story_text(text, max_chars + 400)
     if not cleaned:
         return ""
-    sentences = re.split(r"(?<=[.!?])\s+", cleaned)
+    sentences = _split_story_sentences(cleaned)
     kept: list[str] = []
     kept_sets: list[set[str]] = []
+    kept_norm: list[str] = []
     for raw in sentences:
-        sentence = raw.strip()
-        if len(sentence) < 4:
+        sentence = _collapse_repeats(raw.strip())
+        if len(sentence) < 4 or not _story_sentence_complete(sentence):
+            continue
+        normalized = re.sub(r"[^a-z0-9]+", " ", sentence.lower()).strip()
+        if not normalized or normalized in kept_norm:
             continue
         words = _story_word_set(sentence)
         duplicate = False
-        for previous in kept_sets:
-            denom = min(len(words), len(previous))
-            if denom >= 3 and len(words & previous) / denom >= 0.55:
+        for previous, previous_words in zip(kept_norm, kept_sets):
+            if not words and not previous_words:
+                if normalized == previous:
+                    duplicate = True
+                    break
+                continue
+            denom = min(len(words), len(previous_words))
+            if denom >= 3 and len(words & previous_words) / denom >= 0.58:
                 duplicate = True
                 break
+            if words and previous_words:
+                union = len(words | previous_words)
+                if union >= 4 and len(words & previous_words) / union >= 0.6:
+                    duplicate = True
+                    break
         if duplicate:
             continue
         kept.append(sentence)
         kept_sets.append(words)
+        kept_norm.append(normalized)
         if len(kept) >= max_sentences:
             break
-    result = clean_ascii(" ".join(kept) if kept else cleaned, max_chars)
+    if not kept:
+        return ""
+    result_parts: list[str] = []
+    used_chars = 0
+    for sentence in kept:
+        candidate = " ".join(result_parts + [sentence])
+        if len(candidate) <= max_chars:
+            result_parts.append(sentence)
+            used_chars = len(candidate)
+            continue
+        if not result_parts:
+            trimmed = _trim_long_sentence(sentence, max_chars)
+            if trimmed:
+                result_parts.append(trimmed)
+        break
+    result = " ".join(result_parts).strip()
+    if result and not _story_sentence_complete(result):
+        result = _trim_long_sentence(result, max_chars)
     return result
 
 
@@ -371,19 +481,26 @@ def looks_like_journal(text: str) -> bool:
 
 
 def summarize_story(text: str, max_chars: int = 170) -> str:
-    text = clean_ascii(str(text or ""), max_chars + 20)
-    if len(text) <= max_chars:
-        return text
-    cut = None
-    for mark in (". ", "! ", "? "):
-        pos = text.rfind(mark, 0, max_chars)
-        if pos >= max(30, max_chars // 2):
-            cut = pos + 1
+    cleaned = clean_ascii(str(text or "").strip(), max_chars + 500)
+    if not cleaned:
+        return ""
+    if len(cleaned) <= max_chars:
+        return cleaned
+    kept: list[str] = []
+    for sentence in _split_story_sentences(cleaned):
+        if not _story_sentence_complete(sentence):
+            continue
+        candidate = " ".join(kept + [sentence])
+        if len(candidate) <= max_chars:
+            kept.append(sentence)
+        else:
             break
-    if cut is None:
-        space = text.rfind(" ", 0, max_chars)
-        cut = space if space >= max_chars // 2 else max_chars
-    return text[:cut].strip()
+    if kept:
+        return " ".join(kept)
+    cut = clean_ascii(cleaned, max_chars).rsplit(" ", 1)[0].rstrip(" ,;:-")
+    if not cut:
+        return ""
+    return cut + "..."
 
 
 def _pick_location(state: dict, avoid: str = "") -> str:
@@ -984,8 +1101,9 @@ class StoryService:
             "surprised, or mistaken. Talk about your adventures, discoveries, fears, and "
             "curiosities. Never mention being an AI or a model, prompts, chapters, story "
             "generation, or these rules. Reply with plain ASCII only: no markdown, no "
-            "emojis, no lists. Keep it to 1 or 2 short sentences, under 30 words. You may "
-            "remember earlier exchanges in this conversation.\n\n"
+            "emojis, no lists. Keep it to 1 or 2 complete short sentences, under 30 words, "
+            "and always finish with a period. Do not repeat yourself or wording from the "
+            "notes below. You may remember earlier exchanges in this conversation.\n\n"
             + world
         )
 
@@ -1031,17 +1149,20 @@ class StoryService:
             )
         lines = [
             "You are Mote, a curious explorer in a strange quantum world. Write ONLY two "
-            "short sentences of third-person narration about Mote (25 to 45 words). You are "
-            "not an AI assistant. Never mention AI, models, prompts, chapters, or story "
-            "generation. You can be confused or mistaken. Plain ASCII, no labels, no "
-            "markdown. Use your own words; do not quote these notes.",
+            "complete sentences of third-person narration about Mote (28 to 42 words total). "
+            "End the second sentence with a period. Never stop mid-sentence. Use plain "
+            "ASCII, no labels, no markdown, no lists, no questions. Show one concrete action "
+            "and one strange physical detail. Use fresh words and images: do not repeat "
+            "words, phrases, sentences, or wording from the notes or earlier beats. You are "
+            "not an AI assistant. Never mention AI, models, prompts, chapters, story "
+            "generation, quantum jargon, or these rules. You can be confused or mistaken.",
             f"Quantum seed ({concept['name']}): {concept['principle']} Let it become strange sci-fi.",
             "",
             world,
             " ".join(beat_bits),
             f"Choice Mote makes: {choice_sentence(plan['choice_seed'])}.",
             "Narration flavor: " + str(plan.get("style") or "a quiet strange detail") + ".",
-            "Continue the story with what happens now. Use fresh concrete images; write only the narration:",
+            "Continue the story with what happens now. Return only the two complete sentences, nothing else:",
         ]
         return "\n".join(lines)
 
@@ -1435,8 +1556,11 @@ class StoryService:
             "model": active_model,
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
-            "max_tokens": 85,
-            "temperature": 0.85,
+            "max_tokens": STORY_BEAT_MAX_TOKENS,
+            "temperature": 0.8,
+            "frequency_penalty": 0.35,
+            "presence_penalty": 0.15,
+            "stop": list(STORY_STOP_SEQUENCES),
         }
         url = f"http://127.0.0.1:{self.manager.llama_port}/v1/chat/completions"
         request = urllib.request.Request(
@@ -1462,7 +1586,9 @@ class StoryService:
             return False
         elapsed = time.monotonic() - t0
         parsed = parse_story_reply(content)
-        story = parsed["story"] or condense_story(self._fallback_story(plan), 3, 420)
+        if parsed.get("truncated"):
+            log("story: model reply ended mid-sentence; keeping complete sentences only")
+        story = parsed["story"] or condense_story(self._fallback_story(plan), 2, 420)
         if not parsed["story"]:
             log("story: model reply had no usable STORY field; using director fallback")
             log("story: raw reply: " + clean_ascii(content, 220))

@@ -1463,8 +1463,11 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             "model": status.get("active_model") or "local",
             "messages": messages,
             "stream": True,
-            "max_tokens": 75,
-            "temperature": 0.85,
+            "max_tokens": 110,
+            "temperature": 0.8,
+            "frequency_penalty": 0.3,
+            "presence_penalty": 0.15,
+            "stop": ["\n\n"],
         }
         self.manager.inference_lock.acquire()
         conn = http.client.HTTPConnection("127.0.0.1", self.manager.llama_port, timeout=600)

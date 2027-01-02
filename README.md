@@ -366,7 +366,14 @@ with an endless, persistent quantum adventure and pauses the Cloud Companion.
   rotating narration flavor (quiet wrong detail, sudden light/air change,
   wrong-direction sound, impossible object, uncertain perception, etc.) to
   diversify Qwen's prose; choice phrasing in prompts/journals is natural
-  ("Mote chooses to…", not "Mote decides to Mote…"). Decisions can echo into
+  ("Mote chooses to…", not "Mote decides to Mote…"). Story beats now use a
+  110-token budget with stop sequences and frequency/presence penalties, and
+  the prompt asks for exactly two complete sentences (28–42 words) with no
+  repeated phrases and no mid-sentence stop. Post-processing strips prompt-leak
+  lines, drops unfinished trailing sentences, collapses repeated words/phrases,
+  removes duplicate/near-duplicate sentences, and falls back to a complete
+  director beat if no complete sentence remains. Story chat uses the same
+  complete-sentence cleanup with a 110-token budget and blank-line stop. Decisions can echo into
   later beats: an earlier choice is injected as a consequence prompt and the
   resulting story summary is stored on that decision. Ghost branches are
   created on decision/complication beats (or by chance): they capture an

@@ -1156,3 +1156,36 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   consequence/echo history, and event echo_branch. All story/playback/thread/
   companion/pixeljoy/pet/scene tests pass. Headless mock screenshots verified
   timeline branch cards + ghost branch reader at 800×480/800×1200.
+
+### Qwen Story output polish — truncation, repetition, narration quality
+
+- Beat payload (`app/story.py`): `STORY_BEAT_MAX_TOKENS = 110` (was 85),
+  `temperature 0.8`, `frequency_penalty 0.35`, `presence_penalty 0.15`, stop
+  sequences `\n\n`, `\nSTORY:`, `\nJOURNAL:`, `\nCHOICE:`, `\nNEXT:`.
+  Prompt asks exactly two complete third-person sentences (28–42 words), end
+  with a period, no mid-sentence stop, one concrete action + one strange
+  physical detail, fresh imagery, no prompt/note wording, no jargon/rules.
+- Parsing/post-processing:
+  - `parse_story_reply` strips prompt-leak lines (Quantum seed, Plan:, Recent:,
+    Beat:, Choice Mote makes:, Narration flavor:, Continue the story, etc.),
+    returns `truncated` flag and condenses to max 2 sentences/420 chars.
+  - `condense_story` now splits sentences, keeps only sentences ending in
+    `.`/`!`/`?` (drop unfinished trailing fragments), collapses repeated
+    adjacent words and repeated 3–7 word phrases (`_collapse_repeats`), removes
+    exact/near-duplicate sentences using word-set overlap + Jaccard, and builds
+    within `max_chars` without cutting mid-sentence. If no complete sentence
+    survives, returns empty and `_generate_beat` uses the complete director
+    fallback.
+  - `summarize_story` keeps complete sentence boundaries under the char cap or
+    cuts at a word with `...`; `clean_story_text` strips leading STORY/JOURNAL/
+    CHOICE/NEXT labels.
+  - `_generate_beat` logs `model reply ended mid-sentence; keeping complete
+    sentences only` when the `STORY` field was truncated.
+- Story chat (`app/server.py` + `chat_system_prompt`): max_tokens 110 (was 75),
+  temperature 0.8, frequency/presence penalties, stop `\n\n`; prompt demands
+  1–2 complete sentences under 30 words ending in a period, no repeated
+  wording; stored answers still run through complete-sentence `condense_story`.
+- Tests: `/tmp/test_story.py` extended for truncated drops, duplicate sentence
+  removal, adjacent word/phrase repetition collapse, label stripping, beat
+  payload constraints (max_tokens/stop/penalties) and stricter prompt wording.
+  All story/playback/thread tests pass.
