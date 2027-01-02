@@ -76,11 +76,13 @@
     cfgCompanionLowQuota: $("cfg-companion-low-quota"),
     companionStatus: $("companion-status"),
     cfgPixeljoyEnabled: $("cfg-pixeljoy-enabled"),
+    cfgPixeljoyRepeat: $("cfg-pixeljoy-repeat"),
     cfgPixeljoyColor: $("cfg-pixeljoy-color"),
     cfgPixeljoyFont: $("cfg-pixeljoy-font"),
     cfgPixeljoySpeed: $("cfg-pixeljoy-speed"),
     pixeljoyConnected: $("pixeljoy-connected"),
     pixeljoyScan: $("pixeljoy-scan"),
+    pixeljoyReplay: $("pixeljoy-replay"),
     pixeljoyTest: $("pixeljoy-test"),
     pixeljoyDisable: $("pixeljoy-disable"),
     pixeljoyScanResults: $("pixeljoy-scan-results"),
@@ -987,6 +989,10 @@
     const pj = lastPixelJoyState;
     const bt = (pj && pj.bluetooth) || {};
     if (els.pixeljoyScan) els.pixeljoyScan.disabled = pixeljoyActionBusy;
+    if (els.pixeljoyReplay) {
+      els.pixeljoyReplay.disabled =
+        pixeljoyActionBusy || !(pj && pj.enabled && pj.configured);
+    }
     if (els.pixeljoyTest) els.pixeljoyTest.disabled = pixeljoyActionBusy;
     if (els.pixeljoyDisable) {
       els.pixeljoyDisable.disabled = pixeljoyActionBusy || !(pj && pj.enabled);
@@ -1162,6 +1168,28 @@
       } else {
         toast(data.error || "Could not disable PixelJoy", true);
       }
+    } catch (err) {
+      toast(String(err.message || err), true);
+    } finally {
+      pixeljoyActionBusy = false;
+      renderPixelJoyScanResults();
+      syncPixelJoyButtons();
+    }
+  }
+
+  async function replayPixelJoy() {
+    if (pixeljoyActionBusy) return;
+    pixeljoyActionBusy = true;
+    syncPixelJoyButtons();
+    try {
+      const data = await pixeljoyRequest("/api/pixeljoy/replay", {});
+      if (data.pixeljoy) updatePixelJoyUI({ pixeljoy: data.pixeljoy });
+      toast(
+        data.ok
+          ? "Replaying last PixelJoy message"
+          : data.error || "PixelJoy replay failed",
+        !data.ok
+      );
     } catch (err) {
       toast(String(err.message || err), true);
     } finally {
@@ -1397,6 +1425,7 @@
         : 25;
     els.cfgCompanionLowQuota.value = String(lowQuota);
     els.cfgPixeljoyEnabled.checked = Boolean(config.pixeljoy_enabled);
+    els.cfgPixeljoyRepeat.checked = Boolean(config.pixeljoy_repeat);
     els.cfgPixeljoyColor.value = config.pixeljoy_color || "red";
     els.cfgPixeljoyFont.value = config.pixeljoy_font_size || "small";
     els.cfgPixeljoySpeed.value = config.pixeljoy_speed || "normal";
@@ -1453,6 +1482,7 @@
         companion_daily_cap: Number(els.cfgCompanionDailyCap.value) || 300,
         companion_clear_groq_key: els.cfgCompanionClearKey.checked,
         pixeljoy_enabled: els.cfgPixeljoyEnabled.checked,
+        pixeljoy_repeat: els.cfgPixeljoyRepeat.checked,
         pixeljoy_color: els.cfgPixeljoyColor.value || "red",
         pixeljoy_font_size: els.cfgPixeljoyFont.value || "small",
         pixeljoy_speed: els.cfgPixeljoySpeed.value || "normal",
@@ -2046,6 +2076,7 @@
     els.thinkNow.addEventListener("click", thinkNow);
     els.moodReturnNormal.addEventListener("click", returnToNormalMood);
     els.pixeljoyScan.addEventListener("click", scanPixelJoy);
+    els.pixeljoyReplay.addEventListener("click", replayPixelJoy);
     els.pixeljoyTest.addEventListener("click", testPixelJoy);
     els.pixeljoyDisable.addEventListener("click", disablePixelJoy);
     els.pixeljoyBtToggle.addEventListener("click", togglePixelJoyBluetooth);
@@ -2146,6 +2177,7 @@
         onTalk: openChat,
         onGames: openGames,
         onCycleScene: cycleMoteScene,
+        onReplayPixelJoy: replayPixelJoy,
         getMood: () => (motePayload && motePayload.active_mood) || "",
         getTimeInfo: currentTimeInfo,
       });

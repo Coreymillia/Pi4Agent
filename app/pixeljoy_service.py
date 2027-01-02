@@ -76,6 +76,13 @@ def normalize_model_pid(value: str) -> str:
     return raw.upper()
 
 
+def normalize_speaker(value: str) -> str:
+    raw = str(value or "").strip().lower()
+    if raw in ("groq", "cloud"):
+        return "groq"
+    return "mote"
+
+
 class PixelJoyService:
     def __init__(self, manager, state_dir: str | Path) -> None:
         self.manager = manager
@@ -95,6 +102,8 @@ class PixelJoyService:
         self._log_handle = None
         self._suspended = False
         self._last_text = ""
+        self._last_speaker = "mote"
+        self._trigger = 0
         self._last_error = ""
         self._last_scan: list[dict] = []
         self._last_scan_at = 0
@@ -222,8 +231,8 @@ class PixelJoyService:
 
     # ---- live stream helper --------------------------------------------
 
-    def _latest_text(self, config: dict) -> str:
-        candidates: list[tuple[int, str]] = []
+    def _latest_message(self, config: dict) -> tuple[str, str]:
+        candidates: list[tuple[int, str, str]] = []
         mote = getattr(self.manager, "mote", None)
         if mote is not None:
             try:
@@ -232,7 +241,11 @@ class PixelJoyService:
                 for entry in history[:1]:
                     if isinstance(entry, dict) and entry.get("thought"):
                         candidates.append(
-                            (int(entry.get("ts") or 0), str(entry.get("thought") or "").strip())
+                            (
+                                int(entry.get("ts") or 0),
+                                str(entry.get("thought") or "").strip(),
+                                "mote",
+                            )
                         )
             except Exception:  # noqa: BLE001
                 pass
@@ -242,16 +255,22 @@ class PixelJoyService:
                 with companion._lock:
                     messages = list(companion.state.get("messages") or [])
                 if messages and messages[-1].get("text"):
+                    msg = messages[-1]
+                    speaker = "groq" if msg.get("speaker") == "cloud" else "mote"
                     candidates.append(
-                        (int(messages[-1].get("ts") or 0), str(messages[-1].get("text") or "").strip())
+                        (
+                            int(msg.get("ts") or 0),
+                            str(msg.get("text") or "").strip(),
+                            speaker,
+                        )
                     )
             except Exception:  # noqa: BLE001
                 pass
         candidates = [item for item in candidates if item[1]]
         if candidates:
             candidates.sort(key=lambda item: item[0], reverse=True)
-            return candidates[0][1][:600]
-        return "MOTE READY"
+            return candidates[0][1][:600], candidates[0][2]
+        return "MOTE READY", "mote"
 
     def _settings_from_config(self, config: dict) -> dict:
         color = normalize_color(config.get("pixeljoy_color"))
@@ -277,12 +296,17 @@ class PixelJoyService:
                 self._last_text = str(text)[:600]
         settings = self._settings_from_config(config)
         enabled = settings["enabled"] if enabled_override is None else bool(enabled_override)
+        if not self._last_text and enabled:
+            self._last_text, self._last_speaker = self._latest_message(config)
         payload = {
             "enabled": enabled,
             "address": settings["address"],
             "model": settings["model"],
             "name": settings["name"],
-            "text": self._last_text or self._latest_text(config),
+            "text": self._last_text,
+            "speaker": self._last_speaker or "mote",
+            "repeat": bool(config.get("pixeljoy_repeat", False)),
+            "trigger": int(self._trigger),
             "color": settings["color"],
             "font_height": settings["font_height"],
             "speed": settings["speed_value"],
@@ -362,9 +386,10 @@ class PixelJoyService:
         config = config or self._config()
         bt = self.bluetooth_status()
         if self._should_run(config, bt):
-            text = self._last_text or self._latest_text(config)
             with self._lock:
-                self._last_text = text
+                if not self._last_text:
+                    self._last_text, self._last_speaker = self._latest_message(config)
+                text = self._last_text
             try:
                 self._write_live(config, text, True)
             except OSError as exc:
@@ -383,12 +408,13 @@ class PixelJoyService:
                 pass
             self._stop_helper()
 
-    def send_text(self, text: str) -> bool:
+    def send_text(self, text: str, speaker: str = "mote") -> bool:
         cleaned = " ".join(str(text or "").split())
         if not cleaned:
             return False
         with self._lock:
             self._last_text = cleaned[:600]
+            self._last_speaker = normalize_speaker(speaker)
         if self._is_suspended():
             return False
         config = self._config()
@@ -409,7 +435,7 @@ class PixelJoyService:
     def start(self) -> None:
         config = self._config()
         with self._lock:
-            self._last_text = self._latest_text(config)
+            self._last_text, self._last_speaker = self._latest_message(config)
         self._apply_bluetooth_desired(config, force=True)
         self._sync_helper(config)
         if self._thread is not None and self._thread.is_alive():
@@ -519,6 +545,9 @@ class PixelJoyService:
                 str(helper_status.get("message") or "") if helper_alive and not connected else ""
             ),
             "last_text": self._last_text,
+            "repeat": bool(config.get("pixeljoy_repeat", False)),
+            "speaker": self._last_speaker,
+            "trigger": int(self._trigger),
             "last_scan_at": self._last_scan_at,
             "devices": copy.deepcopy(self._last_scan),
             "log_tail": log_tail,
@@ -624,7 +653,7 @@ class PixelJoyService:
             try:
                 with self._lock:
                     if not self._last_text:
-                        self._last_text = self._latest_text(self._config())
+                        self._last_text, self._last_speaker = self._latest_message(self._config())
                 mote = getattr(self.manager, "mote", None)
                 if mote is None:
                     return {"ok": False, "error": "Mote is not available"}
@@ -696,6 +725,50 @@ class PixelJoyService:
             log(f"pixeljoy: bluetooth turned {'on' if enabled else 'off'}")
             return {"ok": True, "pixeljoy": self.state_payload()}
 
+    def replay(self) -> dict:
+        with self._op_lock:
+            config = self._config()
+            settings = self._settings_from_config(config)
+            if not settings["enabled"]:
+                return {
+                    "ok": False,
+                    "error": "PixelJoy is disabled",
+                    "pixeljoy": self.state_payload(),
+                }
+            if not settings["address"] or not settings["model"]:
+                return {
+                    "ok": False,
+                    "error": "No PixelJoy panel connected",
+                    "pixeljoy": self.state_payload(),
+                }
+            bt = self.bluetooth_status(force=True)
+            if not bt.get("available") or not bt.get("powered"):
+                return {
+                    "ok": False,
+                    "error": "Bluetooth is off or unavailable",
+                    "pixeljoy": self.state_payload(),
+                }
+            with self._lock:
+                if not self._last_text:
+                    self._last_text, self._last_speaker = self._latest_message(config)
+                self._trigger += 1
+                trigger = self._trigger
+                speaker = self._last_speaker
+            try:
+                self._write_live(config, self._last_text, True)
+            except Exception as exc:  # noqa: BLE001
+                self._set_last_error(f"PixelJoy replay failed: {exc}")
+                return {
+                    "ok": False,
+                    "error": str(exc),
+                    "pixeljoy": self.state_payload(),
+                }
+            self._set_last_error("")
+            if not self._helper_alive():
+                self._sync_helper(config)
+            log(f"pixeljoy: replay requested (trigger {trigger}, speaker {speaker})")
+            return {"ok": True, "pixeljoy": self.state_payload()}
+
     def test_text(self) -> dict:
         with self._op_lock:
             config = self._config()
@@ -736,6 +809,8 @@ class PixelJoyService:
                         str(settings["font_height"]),
                         "--speed",
                         str(settings["speed_value"]),
+                        "--speaker",
+                        self._last_speaker or "mote",
                         "--timeout",
                         "10",
                     ],

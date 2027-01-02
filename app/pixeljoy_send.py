@@ -189,6 +189,73 @@ def mixed_color_runs(text: str) -> list[tuple[int, int, tuple[int, int, int]]]:
     return runs
 
 
+ICON_MOTE = "\ue000"
+ICON_GROQ = "\ue001"
+ICON_PATTERNS = {
+    "mote": [
+        "....######....",
+        "..##########..",
+        ".############.",
+        ".############.",
+        "##############",
+        "###..####..###",
+        "###..####..###",
+        "##############",
+        "##############",
+        "#####....#####",
+        "#####....#####",
+        "##############",
+        ".############.",
+        "..##########..",
+        "....######....",
+        "..............",
+    ],
+    "groq": [
+        "......####....",
+        "....########..",
+        "...##########.",
+        "..############",
+        ".#############",
+        "##############",
+        "##############",
+        "##############",
+        "##############",
+        "##############",
+        ".############.",
+        "..##########..",
+        "...########...",
+        "....######....",
+        "..............",
+        "..............",
+    ],
+}
+
+
+def normalize_speaker(value: str) -> str:
+    raw = str(value or "").strip().lower()
+    if raw in ("groq", "cloud"):
+        return "groq"
+    if raw in ("mote", "local", "thought"):
+        return "mote"
+    return ""
+
+
+def icon_glyph(kind: str, panel_height: int):
+    from pixeljoy import protocol as P
+
+    pattern = ICON_PATTERNS.get(normalize_speaker(kind))
+    if not pattern:
+        return None
+    rows = [[1 if ch == "#" else 0 for ch in line] for line in pattern]
+    if panel_height > 0 and len(rows) != panel_height:
+        scaled = []
+        for y in range(panel_height):
+            src_y = min(len(rows) - 1, int(y * len(rows) / panel_height))
+            scaled.append(list(rows[src_y]))
+        rows = scaled
+    return P.Glyph(rows)
+
+
 def render_glyphs_fitted(text: str, font_size: int, panel_height: int):
     """Rasterise glyphs at font_size using full ascender+descender box."""
     from PIL import Image, ImageDraw, ImageFont
@@ -218,10 +285,17 @@ def render_glyphs_fitted(text: str, font_size: int, panel_height: int):
 
     glyphs = []
     for ch in text:
+        if ch in (ICON_MOTE, ICON_GROQ):
+            kind = "mote" if ch == ICON_MOTE else "groq"
+            glyphs.append(icon_glyph(kind, panel_height))
+            continue
         if ch == " ":
             w = max(3, size // 3)
             glyphs.append(P.Glyph([[0] * w for _ in range(panel_height)]))
             continue
+        if ord(ch) < 32 or ord(ch) >= 127:
+            # Avoid missing-glyph boxes from unsupported Unicode characters.
+            ch = "?"
         left, _, right, _ = font.getbbox(ch)
         w = max(1, right - min(left, 0))
         img = Image.new("L", (w, panel_height), 0)
@@ -321,13 +395,17 @@ def model_by_pid(model_pid: str | None):
 
 
 def prepare_text_payload(pj, text: str, color: str, speed: int, font_height: int,
-                         trim: bool = True):
+                         trim: bool = True, speaker: str = ""):
     from pixeljoy import protocol as P
 
     props = pj.properties
     max_chars = 600 if (props and props.support_600_txt) else 100
     trailing_spaces = 1
-    content_limit = max(1, max_chars - trailing_spaces)
+    speaker = normalize_speaker(speaker)
+    icon = ICON_MOTE if speaker == "mote" else ICON_GROQ if speaker == "groq" else ""
+    prefix = (icon + " ") if icon else ""
+    suffix = (" " + icon) if icon else ""
+    content_limit = max(1, max_chars - trailing_spaces - len(prefix) - len(suffix))
     if trim:
         content = fit_panel_text(text, content_limit)
         if len(content) < len(text):
@@ -337,7 +415,7 @@ def prepare_text_payload(pj, text: str, color: str, speed: int, font_height: int
         content = " ".join(text.split())
         if len(content) > content_limit:
             content = content[:content_limit].rstrip()
-    effective_text = content + (" " * trailing_spaces)
+    effective_text = prefix + content + suffix + (" " * trailing_spaces)
     requested_height = max(6, min(int(font_height), pj.model.height))
     glyphs = render_glyphs_fitted(effective_text, requested_height, pj.model.height)
     if not glyphs:
@@ -388,19 +466,20 @@ async def close_panel(pj) -> None:
 
 async def send_text(text: str, address: str | None, name: str | None,
                     color: str, speed: int, timeout: float,
-                    font_height: int = 10, model_pid: str | None = None) -> None:
-    from pixeljoy import protocol as P
-
+                    font_height: int = 10, model_pid: str | None = None,
+                    speaker: str = "mote") -> None:
     last_error = None
     for attempt in range(2):
         try:
             pj = await open_panel(address, model_pid, name, timeout)
             try:
                 effective_text, glyphs, style, requested_height, _ = (
-                    prepare_text_payload(pj, text, color, speed, font_height)
+                    prepare_text_payload(pj, text, color, speed, font_height,
+                                         speaker=speaker)
                 )
-                log.info("sending %d chars, height=%d, speed=%d, color=%s",
-                         len(effective_text), requested_height, speed, color)
+                log.info("sending %d chars, height=%d, speed=%d, color=%s, speaker=%s",
+                         len(effective_text), requested_height, speed, color,
+                         normalize_speaker(speaker) or "none")
                 await pj.show_text(glyphs, style)
                 await asyncio.sleep(0.8)
                 log.info("text sent (%d chars, %d glyphs, write=%s)",
@@ -469,6 +548,7 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
     chunks: list[str] = []
     chunk_index = 0
     next_send = 0.0
+    done = False
     last_logged_state = None
     live_names: list[str] = []
     try:
@@ -488,11 +568,14 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
             address = str(state.get("address", "")).strip() or None
             model_pid = str(state.get("model", "")).strip() or None
             color = str(state.get("color", "red"))
+            speaker = normalize_speaker(str(state.get("speaker", "mote")))
+            repeat = bool(state.get("repeat", False))
             try:
                 font_height = int(state.get("font_height", 10))
                 speed = int(state.get("speed", 25))
+                trigger = int(state.get("trigger", 0) or 0)
             except (TypeError, ValueError):
-                font_height, speed = 10, 25
+                font_height, speed, trigger = 10, 25, 0
             conn_key = (address or "", model_pid or "")
             if pj is not None and connected_key != conn_key:
                 await close_panel(pj)
@@ -513,27 +596,34 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
                     write_status(live_file, False, f"connect failed: {exc}")
                     await asyncio.sleep(1.5)
                     continue
-            sig = (text, color, font_height, speed)
+            sig = (text, color, font_height, speed, speaker, repeat, trigger)
             if sig != active_sig:
                 max_chars = 600 if (pj.properties and pj.properties.support_600_txt) else 100
-                chunks = split_text_chunks(text, max(1, max_chars - 1))
+                icon_reserve = 4 if speaker else 0
+                chunks = split_text_chunks(text, max(1, max_chars - 1 - icon_reserve))
                 chunk_index = 0
+                done = False
                 active_sig = sig
                 next_send = 0.0
                 if sig != last_logged_state:
-                    log.info("live text: %d chars in %d chunk(s), color=%s, font=%d, speed=%d",
-                             len(text), len(chunks), color, font_height, speed)
+                    log.info(
+                        "live text: %d chars in %d chunk(s), color=%s, font=%d, speed=%d, "
+                        "speaker=%s, repeat=%s, trigger=%d",
+                        len(text), len(chunks), color, font_height, speed,
+                        speaker or "none", "yes" if repeat else "no", trigger)
                     last_logged_state = sig
             now = time.monotonic()
-            if chunks and now >= next_send:
+            if chunks and not done and now >= next_send:
                 chunk = chunks[chunk_index]
                 try:
                     effective_text, glyphs, style, requested_height, duration = (
-                        prepare_text_payload(pj, chunk, color, speed, font_height, trim=False)
+                        prepare_text_payload(pj, chunk, color, speed, font_height,
+                                             trim=False, speaker=speaker)
                     )
-                    log.info("sending chunk %d/%d (%d chars), height=%d, speed=%d, color=%s",
-                             chunk_index + 1, len(chunks), len(effective_text),
-                             requested_height, speed, color)
+                    log.info(
+                        "sending chunk %d/%d (%d chars), height=%d, speed=%d, color=%s, speaker=%s",
+                        chunk_index + 1, len(chunks), len(effective_text),
+                        requested_height, speed, color, speaker or "none")
                     live_name = P.file_name("text")
                     while live_name in live_names:
                         live_name = P.file_name("text")
@@ -549,7 +639,12 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
                     await asyncio.sleep(0.3)
                     log.info("live chunk sent (%d chars, %d glyphs, next in %.1fs, file=%s)",
                              len(effective_text), len(glyphs), duration, live_name)
-                    chunk_index = (chunk_index + 1) % len(chunks)
+                    chunk_index += 1
+                    if chunk_index >= len(chunks):
+                        if repeat:
+                            chunk_index = 0
+                        else:
+                            done = True
                     next_send = time.monotonic() + duration
                 except Exception as exc:  # noqa: BLE001
                     log.warning("live send failed: %r; reconnecting", exc)
@@ -583,6 +678,8 @@ def main() -> int:
                         help="Rasterised glyph height in pixels (10/12/16)")
     parser.add_argument("--speed", type=int, default=25,
                         help="Scroll speed step (12 slow, 25 normal, 50 fast)")
+    parser.add_argument("--speaker", default="mote",
+                        help="Speaker icon: mote or groq (empty for none)")
     parser.add_argument("--timeout", type=float, default=12.0)
     parser.add_argument("--scan", action="store_true")
     parser.add_argument("--live-file", default="")
@@ -622,7 +719,8 @@ def main() -> int:
                               args.speed,
                               args.timeout,
                               args.font_height,
-                              args.model.strip() or None))
+                              args.model.strip() or None,
+                              args.speaker))
     except Exception as exc:  # noqa: BLE001
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

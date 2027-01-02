@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=15">
+  <link rel="stylesheet" href="/mote.css?v=16">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -320,11 +320,16 @@
           <input id="cfg-pixeljoy-enabled" type="checkbox">
         </label>
         <label class="row">
+          <span>Repeat last message</span>
+          <input id="cfg-pixeljoy-repeat" type="checkbox">
+        </label>
+        <label class="row">
           <span>Connected panel</span>
           <span id="pixeljoy-connected" class="pixeljoy-connected">Not connected</span>
         </label>
         <div class="pixeljoy-actions">
           <button id="pixeljoy-scan" class="action-btn secondary" type="button">Scan panels</button>
+          <button id="pixeljoy-replay" class="action-btn secondary" type="button">Replay last</button>
           <button id="pixeljoy-test" class="action-btn secondary" type="button">Send test</button>
           <button id="pixeljoy-disable" class="action-btn secondary" type="button">Disable PixelJoy</button>
         </div>
@@ -366,7 +371,7 @@
             <button id="pixeljoy-bt-toggle" class="action-btn secondary mini-btn" type="button">Turn off Bluetooth</button>
           </span>
         </div>
-        <p class="hint">PixelJoy shows the latest Mote thought or companion reply. Color presets, Mixed/Rainbow, text sizes (10/12/16px), and scroll speeds match DaliCam; upside-down flip is omitted. The connected panel address/model is saved for reboots.</p>
+        <p class="hint">PixelJoy shows the latest Mote thought or companion reply. Repeat last message Off (default) plays each new message once then waits; On loops it until the next message. Controller RB (or R key locally) replays the last message. Color presets, Mixed/Rainbow, text sizes (10/12/16px), and scroll speeds match DaliCam; upside-down flip is omitted. Each message begins and ends with a Mote (round face) or Groq (cloud) icon. The connected panel address/model is saved for reboots.</p>
         <p class="hint">Turning Bluetooth off powers down the Pi Bluetooth radio (PixelJoy and wireless controllers stop until turned back on) and is remembered across reboots. USB controllers still work.</p>
         <p id="pixeljoy-status" class="hint hidden"></p>
 
@@ -502,8 +507,8 @@
   <script src="/typing.js?v=1"></script>
   <script src="/trivia.js?v=2"></script>
   <script src="/tetris.js?v=7"></script>
-  <script src="/pet.js?v=5"></script>
+  <script src="/pet.js?v=6"></script>
   <script src="/companion.js?v=2"></script>
-  <script src="/mote.js?v=19"></script>
+  <script src="/mote.js?v=20"></script>
 </body>
 </html>

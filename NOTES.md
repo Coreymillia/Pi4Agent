@@ -721,3 +721,33 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   (no flip key), send_text, test/disable/enable, Bluetooth off/on guard,
   persistence config normalization; all companion/worker tests still pass.
 - Bumped `mote.css?v=15`, `mote.js?v=19`.
+
+### PixelJoy play-once/repeat, replay key, and Mote/Groq icons
+
+- Added `pixeljoy_repeat` config/settings checkbox (default false): live helper
+  tracks `done`; off sends each message's chunks once then waits (BLE connection
+  stays open); on loops chunks as before. Live state now includes `speaker`,
+  `repeat`, and monotonic `trigger`; helper signature includes them so config
+  changes and replays restart playback from chunk 0.
+- Speaker icons: custom 14×16 pixel glyphs rendered by `pixeljoy_send.py` and
+  prepended/appended around every message chunk — round Mote face (eyes/mouth
+  cutouts) for Mote/thoughts/local companion, cloud shape for Groq companion.
+  Icons use private-use marker glyphs so `mixed` color runs and glyph counting
+  stay 1:1; chunks reserve 4 chars for prefix/suffix (icon + space each).
+  MoteEngine thought hook sends `speaker="mote"`; companion local `mote`, cloud
+  `groq`; `_latest_message()` recovers latest text+speaker after restart.
+- Replay: `PixelJoyService.replay()` increments `trigger` and writes live state
+  (validates enabled/configured/Bluetooth); new `POST /api/pixeljoy/replay`;
+  UI `Replay last` button; controller **RB** (button 5) and local **R** key
+  call `onReplayPixelJoy` → `replayPixelJoy()` (guest pages have no callback).
+- Settings PixelJoy section updated: Repeat checkbox + Replay last button;
+  save/open wiring; meta/status unaffected. Bumped `mote.css?v=16`,
+  `mote.js?v=20`, `pet.js?v=6` (HTML updated for cache bust).
+- Live verification: with repeat off, 125-char Groq message sent chunks 1/2
+  and 2/2 once then stopped; Replay API returned trigger 1 and helper
+  re-sent from chunk 1 (`repeat=no trigger=1`); with repeat on helper looped
+  chunk 1→2→1 (`repeat=yes`); restored repeat off. Current config left repeat
+  off, color mixed (user setting), speaker groq, PixelJoy connected/streaming.
+- Tests: updated `/tmp/test_pixeljoy.py` for speaker/repeat live state, replay
+  trigger increments, icon glyph rendering/prefix/suffix in mixed mode, config
+  repeat normalization; all companion/worker/PixelJoy tests pass.

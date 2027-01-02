@@ -222,6 +222,7 @@ models from the UI restarts `llama-server` with the new GGUF.
   - D-pad Down / stick Down or ↓: sit
   - A/Cross or Space: boop; X/Square: zoomies; Y/Triangle: look
   - LB: toggle auto walk (shows ON/OFF emote)
+  - RB: replay the last PixelJoy message (local **R** key also works)
   - B/Circle: Talk (requires ~180ms solid press to reject controller spikes);
     Start/Options: Games menu; Back/Share: cycle scene
 - **Guest controls:** `/guest` has a floating control bar (◀, Hop, Boop, Zoom,
@@ -302,12 +303,18 @@ works.
 
 - **Settings → PixelJoy LED panel (BLE):**
   - **Enable PixelJoy** checkbox (saved; off by default if never configured).
+  - **Repeat last message** checkbox (default **off**): off plays each new
+    message once (all chunks) then waits for the next message; on loops the
+    last message until a new one arrives.
   - **Scan panels** finds nearby PixelJoy panels (BLE scan ~8s), lists name,
     address, model/size, and RSSI; **Connect** saves address + model PID + name
     and starts the live stream.
   - **Connected panel** shows the saved panel; the address/model/name persist
     in `data/mote_config.json` and the helper auto-connects after service
     restarts/reboots.
+  - **Replay last** re-sends the last message; the controller **RB** button
+    (and local **R** key) also triggers replay. A replay restarts all chunks
+    from the beginning even when Repeat is off.
   - **Send test** sends `MOTE TEST` to the saved panel.
   - **Disable PixelJoy** stops/ disconnects the BLE stream while keeping the
     saved panel and Bluetooth on.
@@ -321,12 +328,16 @@ works.
     (`bluetoothctl power off/on`). The desired state persists across reboots;
     turning Bluetooth off also pauses PixelJoy and wireless controllers (USB
     controllers still work). Turning Bluetooth on restarts PixelJoy if enabled.
-- **Content:** the panel shows the latest Mote thought and, when the Cloud
-  Companion is enabled, the latest local/Groq companion message. Long messages
-  are split into panel-sized chunks (≤99 chars on non-600 panels, up to 599 on
-  `support600Txt` panels) and loop on the live BLE connection; a blank spacer
+- **Content + speaker icons:** the panel shows the latest Mote thought and,
+  when the Cloud Companion is enabled, the latest local/Groq companion message.
+  Each message is wrapped with a custom pixel icon at the beginning and end:
+  a round **Mote** face for Mote/thoughts and a **Groq** cloud for Groq
+  companion replies. Long messages are split into panel-sized chunks (reserving
+  room for the icons and seam spacer) on the live BLE connection; chunks are
+  sent once per new message by default (or looped when Repeat is on). Minimum
+  visible length is ~99 text chars per chunk on non-600 panels. A blank spacer
   glyph keeps the scroll seam clean. Mote/companion updates replace the live
-  text immediately; surviving the reboot shows the latest saved thought.
+  text immediately; surviving a restart shows the latest saved message.
 - **Implementation:** `app/pixeljoy_service.py` manages scanning, Bluetooth
   power, the persistent live-state file (`data/pixeljoy_live.json`), status
   (`data/pixeljoy_status.json`) and the helper subprocess (log:
@@ -339,12 +350,13 @@ works.
   (`python3-pil`) is also required. The server does not run BLE itself — it
   only launches the helper for scan/test/live modes, and pauses the live helper
   while scanning/testing.
-- **Config keys:** `pixeljoy_enabled`, `pixeljoy_address`, `pixeljoy_model`,
-  `pixeljoy_name`, `pixeljoy_color`, `pixeljoy_font_size`, `pixeljoy_speed`,
-  `bluetooth_enabled` (default `true`). API: `POST /api/pixeljoy/scan`,
-  `/api/pixeljoy/connect`, `/api/pixeljoy/enabled`, `/api/pixeljoy/bluetooth`,
-  `/api/pixeljoy/test` (local/admin only; guest clients are blocked). PixelJoy
-  state is included in `GET /api/mote/state` under `pixeljoy`.
+- **Config keys:** `pixeljoy_enabled`, `pixeljoy_repeat` (default `false`),
+  `pixeljoy_address`, `pixeljoy_model`, `pixeljoy_name`, `pixeljoy_color`,
+  `pixeljoy_font_size`, `pixeljoy_speed`, `bluetooth_enabled` (default `true`).
+  API: `POST /api/pixeljoy/scan`, `/api/pixeljoy/connect`,
+  `/api/pixeljoy/enabled`, `/api/pixeljoy/bluetooth`, `/api/pixeljoy/test`,
+  `/api/pixeljoy/replay` (local/admin only; guest clients are blocked).
+  PixelJoy state is included in `GET /api/mote/state` under `pixeljoy`.
 
 ## Mote (autonomous presence) — `/mote`
 
@@ -423,9 +435,9 @@ distant_memory_min_age, trivia_enabled, trivia_bank_target,
 trivia_refill_below, trivia_storage_gb, pet_auto_walk, companion_enabled,
 companion_mode, companion_groq_model, companion_groq_api_key,
 companion_min_gap_seconds, companion_daily_cap, companion_low_quota_percent,
-companion_bubble_mode, pixeljoy_enabled, pixeljoy_address, pixeljoy_model,
-pixeljoy_name, pixeljoy_color, pixeljoy_font_size, pixeljoy_speed,
-bluetooth_enabled). Set `PI4AGENT_MOTE=0` to disable the background
+companion_bubble_mode, pixeljoy_enabled, pixeljoy_repeat, pixeljoy_address,
+pixeljoy_model, pixeljoy_name, pixeljoy_color, pixeljoy_font_size,
+pixeljoy_speed, bluetooth_enabled). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for
@@ -579,6 +591,7 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `POST` | `/api/pixeljoy/enabled` | Enable/disable PixelJoy stream (`{"enabled": true|false}`) |
 | `POST` | `/api/pixeljoy/bluetooth` | Turn Pi Bluetooth radio on/off (`{"enabled": true|false}`) |
 | `POST` | `/api/pixeljoy/test` | Send `MOTE TEST` to the saved panel |
+| `POST` | `/api/pixeljoy/replay` | Replay the last PixelJoy message (also controller RB / key R) |
 | `GET` | `/api/trivia/state` | Trivia bank counts, storage, generator status |
 | `GET` | `/api/trivia/next?session_id=` | Serve the next unused trivia question |
 | `POST` | `/api/trivia/answer` | Check a trivia answer |

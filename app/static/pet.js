@@ -26,6 +26,7 @@
     onTalk: null,
     onGames: null,
     onCycleScene: null,
+    onReplayPixelJoy: null,
     getMood: () => "",
     getTimeInfo: () => null,
   };
@@ -336,6 +337,9 @@
     } else if (event.key === " ") {
       event.preventDefault();
       if (!event.repeat) sendAction("boop");
+    } else if (event.key === "r" || event.key === "R") {
+      event.preventDefault();
+      if (!event.repeat && cfg.onReplayPixelJoy) cfg.onReplayPixelJoy();
     }
   }
 
@@ -394,6 +398,7 @@
       x: pressed(2),
       y: pressed(3),
       lb: pressed(4),
+      rb: pressed(5),
       start: pressed(9),
       back: pressed(8),
     };
@@ -403,6 +408,7 @@
     if (now.x && !gpPrev.x) sendAction("zoomies");
     if (now.y && !gpPrev.y) sendAction("look");
     if (now.lb && !gpPrev.lb) sendAction("toggle_auto_walk");
+    if (now.rb && !gpPrev.rb && cfg.onReplayPixelJoy) cfg.onReplayPixelJoy();
     if (now.start && !gpPrev.start && cfg.onGames) cfg.onGames();
     if (now.back && !gpPrev.back && cfg.onCycleScene) cfg.onCycleScene();
     if (!now.b) {

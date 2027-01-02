@@ -933,7 +933,7 @@ class CompanionService:
         pixeljoy = getattr(self.manager, "pixeljoy", None)
         if pixeljoy is not None:
             try:
-                pixeljoy.send_text(cleaned)
+                pixeljoy.send_text(cleaned, speaker="mote")
             except Exception as exc:  # noqa: BLE001
                 log(f"companion: pixeljoy notify failed: {exc}")
         log(
@@ -1085,7 +1085,7 @@ class CompanionService:
                 pixeljoy = getattr(self.manager, "pixeljoy", None)
                 if pixeljoy is not None:
                     try:
-                        pixeljoy.send_text(cleaned)
+                        pixeljoy.send_text(cleaned, speaker="groq")
                     except Exception as exc:  # noqa: BLE001
                         log(f"companion: pixeljoy notify failed: {exc}")
                 log(

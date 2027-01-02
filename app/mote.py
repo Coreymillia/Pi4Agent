@@ -247,6 +247,7 @@ DEFAULT_CONFIG = {
     "pixeljoy_color": "red",
     "pixeljoy_font_size": "small",
     "pixeljoy_speed": "normal",
+    "pixeljoy_repeat": False,
     "bluetooth_enabled": True,
 }
 
@@ -459,6 +460,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "pet_auto_walk",
         "companion_enabled",
         "pixeljoy_enabled",
+        "pixeljoy_repeat",
         "bluetooth_enabled",
     ):
         if key in patch:
@@ -1389,7 +1391,7 @@ class MoteEngine:
         pixeljoy = getattr(self.manager, "pixeljoy", None)
         if pixeljoy is not None:
             try:
-                pixeljoy.send_text(parsed["thought"])
+                pixeljoy.send_text(parsed["thought"], speaker="mote")
             except Exception as exc:  # noqa: BLE001
                 log(f"mote: pixeljoy notify failed: {exc}")
         log(

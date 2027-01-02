@@ -1318,6 +1318,14 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         result = pixeljoy.test_text()
         self._send_json(200 if result.get("ok") else 502, result)
 
+    def _handle_pixeljoy_replay(self) -> None:
+        pixeljoy = getattr(self.manager, "pixeljoy", None)
+        if pixeljoy is None:
+            self._send_json(503, {"error": "PixelJoy is not available"})
+            return
+        result = pixeljoy.replay()
+        self._send_json(200 if result.get("ok") else 400, result)
+
     def _handle_trivia_session(self) -> None:
         trivia = getattr(self.manager, "trivia", None)
         if trivia is None:
@@ -1443,6 +1451,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_pixeljoy_bluetooth()
         elif path == "/api/pixeljoy/test":
             self._handle_pixeljoy_test()
+        elif path == "/api/pixeljoy/replay":
+            self._handle_pixeljoy_replay()
         else:
             self._send_json(404, {"error": "not found"})
 
