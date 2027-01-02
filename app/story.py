@@ -1924,7 +1924,18 @@ class StoryService:
                 "journal_id": journal_id,
                 "journal": journal_entry["body"],
                 "style": str(plan.get("style") or ""),
+                "chapter_transition": bool(plan.get("chapter_transition")),
+                "place_changed": bool(
+                    plan.get("chapter_transition")
+                    or (plan.get("location") and plan.get("location") != plan.get("prev_location"))
+                ),
             }
+            if plan.get("new_character"):
+                event["new_character"] = str(plan["new_character"].get("name") or "")
+            if plan.get("existing_character"):
+                event["character"] = str(plan["existing_character"].get("name") or "")
+            if plan.get("new_object"):
+                event["new_object"] = str(plan["new_object"])
             if plan.get("resolve_mystery"):
                 event["resolved_mystery"] = str(plan["resolve_mystery"].get("question") or "")
             if plan.get("echo_choice"):

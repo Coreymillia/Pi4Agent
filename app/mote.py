@@ -302,6 +302,12 @@ DEFAULT_CONFIG = {
     "companion_bubble_mode": "single",
     "story_mode_enabled": False,
     "story_interval_seconds": 120,
+    "story_images_enabled": False,
+    "story_images_per_day": 5,
+    "story_images_style": "vector_sheet",
+    "story_images_popup_minutes": 5,
+    "meta_image_model": "muse-image-2.0",
+    "meta_api_key": "",
     "pixeljoy_enabled": False,
     "pixeljoy_address": "",
     "pixeljoy_model": "",
@@ -525,6 +531,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "companion_enabled",
         "threads_enabled",
         "story_mode_enabled",
+        "story_images_enabled",
         "pixeljoy_enabled",
         "pixeljoy_repeat",
         "bluetooth_enabled",
@@ -544,6 +551,8 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         ("companion_daily_cap", 1, 100000),
         ("companion_low_quota_percent", 0, 90),
         ("story_interval_seconds", 60, 1800),
+        ("story_images_per_day", 1, 25),
+        ("story_images_popup_minutes", 0, 60),
     ):
         if key in patch:
             try:
@@ -581,6 +590,22 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
                 updated[key] = raw
             else:
                 updated[key] = ""
+    if "story_images_style" in patch:
+        style = str(patch["story_images_style"] or "vector_sheet").strip().lower()
+        if style not in ("vector_sheet", "salvador_dali", "alternate"):
+            raise ValueError("story_images_style must be vector_sheet, salvador_dali, or alternate")
+        updated["story_images_style"] = style
+    if "meta_image_model" in patch:
+        model = str(patch["meta_image_model"] or "muse-image-2.0").strip()
+        if model not in ("muse-image-2.0", "muse-image-1.0"):
+            raise ValueError("meta_image_model must be muse-image-2.0 or muse-image-1.0")
+        updated["meta_image_model"] = model
+    if patch.get("meta_clear_api_key"):
+        updated["meta_api_key"] = ""
+    elif "meta_api_key" in patch:
+        key = str(patch["meta_api_key"] or "").strip()
+        if key:
+            updated["meta_api_key"] = key
     if "scene" in patch:
         scene = str(patch["scene"] or "classic").strip().lower()
         if scene not in ("classic", "window", "meadow"):
@@ -1260,9 +1285,12 @@ class MoteEngine:
             str(config.get("companion_groq_api_key") or "").strip()
             or os.environ.get("GROQ_API_KEY", "").strip()
         )
-        # Never expose the stored Groq key in state payloads.
+        meta_key_configured = bool(str(config.get("meta_api_key") or "").strip())
+        # Never expose stored API keys in state payloads.
         config["companion_groq_api_key"] = ""
         config["companion_groq_key_configured"] = key_configured
+        config["meta_api_key"] = ""
+        config["meta_api_key_configured"] = meta_key_configured
         weather = self.weather.snapshot(config)
         storage = self.messages.stats()
         active_mood = forced_mood or state.get("mood") or "unsettled"
@@ -1274,6 +1302,12 @@ class MoteEngine:
         story_payload = story.state_payload() if story is not None else None
         if story_payload and config.get("story_mode_enabled"):
             generating = generating or bool(story_payload.get("generating"))
+        story_images = getattr(self.manager, "story_images", None)
+        story_images_payload = (
+            story_images.state_payload() if story_images is not None else None
+        )
+        if story_images_payload and config.get("story_images_enabled"):
+            generating = generating or bool(story_images_payload.get("generating"))
         payload_now = time.time()
         payload = {
             "now": int(payload_now),
@@ -1298,6 +1332,8 @@ class MoteEngine:
             payload["pixeljoy"] = pixeljoy.state_payload()
         if story_payload is not None:
             payload["story"] = story_payload
+        if story_images_payload is not None:
+            payload["story_images"] = story_images_payload
         return payload
 
     def touch(self, count: int = 1) -> dict:
@@ -1344,6 +1380,9 @@ class MoteEngine:
         story = getattr(self.manager, "story", None)
         if story is not None:
             story.on_config_updated()
+        story_images = getattr(self.manager, "story_images", None)
+        if story_images is not None:
+            story_images.on_config_updated()
         return self.get_payload()
 
     def trigger_now(self) -> tuple[bool, str]:

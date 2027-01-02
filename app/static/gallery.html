@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mote Story Image Gallery</title>
+  <link rel="stylesheet" href="/gallery.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">π</span>
+      <div>
+        <h1>Story Image Gallery</h1>
+        <p class="subtitle">Weekly engraving references from Mote's quantum adventure</p>
+      </div>
+    </div>
+    <div class="controls">
+      <button id="gallery-refresh" class="btn ghost" type="button">Refresh</button>
+      <a class="btn ghost" href="/">Back to chat</a>
+    </div>
+  </header>
+  <main class="gallery-main">
+    <section id="gallery-status" class="card gallery-status">Loading gallery…</section>
+    <div id="gallery-weeks" class="gallery-weeks"></div>
+  </main>
+  <script src="/gallery.js?v=1"></script>
+</body>
+</html>

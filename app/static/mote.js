@@ -37,6 +37,15 @@
     cfgThreadsEnabled: $("cfg-threads-enabled"),
     cfgStoryEnabled: $("cfg-story-enabled"),
     cfgStoryInterval: $("cfg-story-interval"),
+    cfgStoryImagesEnabled: $("cfg-story-images-enabled"),
+    cfgMetaKey: $("cfg-meta-key"),
+    cfgMetaClearKey: $("cfg-meta-clear-key"),
+    cfgMetaModel: $("cfg-meta-model"),
+    cfgStoryImagesStyle: $("cfg-story-images-style"),
+    cfgStoryImagesPerDay: $("cfg-story-images-per-day"),
+    cfgStoryImagesPopupMinutes: $("cfg-story-images-popup-minutes"),
+    storyImagesGenerate: $("story-images-generate"),
+    storyImagesStatus: $("story-images-status"),
     cfgSleepEnabled: $("cfg-sleep-enabled"),
     cfgSleepStart: $("cfg-sleep-start"),
     cfgSleepEnd: $("cfg-sleep-end"),
@@ -376,6 +385,7 @@
     const storyUiOn = window.MoteStoryUI
       ? MoteStoryUI.updateStoryUI(payload)
       : storyOn;
+    if (window.MoteStoryImages) MoteStoryImages.update(payload);
     const playbackActive = Boolean(
       window.MotePlayback && MotePlayback.isActive && MotePlayback.isActive()
     );
@@ -1403,6 +1413,20 @@
         `PixelJoy: ${pixeljoyState.enabled ? "on" : "off"} · ${configured} · ${pixeljoyState.status || "—"} · Bluetooth ${bt.available ? (bt.powered ? "on" : "off") : "unavailable"}`
       );
     }
+    const storyImages = payload.story_images;
+    if (storyImages) {
+      let siStatus = storyImages.enabled ? "on" : "off";
+      if (storyImages.enabled) {
+        if (!storyImages.configured) siStatus = "Meta key missing";
+        else if (!storyImages.story_enabled) siStatus = "Story mode off";
+        else if (storyImages.generating) siStatus = "generating";
+        else if (storyImages.last_error) siStatus = storyImages.last_error;
+        else siStatus = "ready";
+      }
+      lines.push(
+        `Story images: ${storyImages.per_day || 5}/day · ${storyImages.model || "muse-image-2.0"} · ${storyImages.style_name || storyImages.style || ""} · ${Number(storyImages.completed_today) || 0}/${Number(storyImages.per_day) || 5} today · ${siStatus}`
+      );
+    }
     const trivia = payload.trivia;
     if (trivia) {
       const storage = trivia.storage || {};
@@ -1421,6 +1445,61 @@
     }
     if (state.last_error) lines.push(`Last error: ${state.last_error}`);
     els.settingsMeta.textContent = lines.join("\n");
+  }
+
+  function updateStoryImagesStatus(payload) {
+    if (!els.storyImagesStatus) return;
+    const si = payload && payload.story_images;
+    if (!si) {
+      els.storyImagesStatus.classList.add("hidden");
+      els.storyImagesStatus.textContent = "";
+      return;
+    }
+    const parts = [
+      `Story images: ${si.enabled ? "on" : "off"}`,
+      si.configured ? "Meta key saved" : "Meta key missing",
+      si.model || "muse-image-2.0",
+      si.style_name || si.style || "Vector Sheet",
+      `${Number(si.completed_today) || 0}/${Number(si.per_day) || 5} today`,
+    ];
+    if (si.enabled) {
+      if (!si.story_enabled) parts.push("Story mode off");
+      else if (si.generating) parts.push("generating image");
+      else if (si.last_error) parts.push(`error: ${si.last_error}`);
+      else if (si.next_slot_at) {
+        const d = new Date(Number(si.next_slot_at) * 1000);
+        parts.push(`next ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+      }
+    }
+    els.storyImagesStatus.textContent = parts.join(" · ");
+    els.storyImagesStatus.classList.remove("hidden");
+  }
+
+  async function generateStoryImageNow() {
+    if (!els.storyImagesGenerate) return;
+    els.storyImagesGenerate.disabled = true;
+    try {
+      toast("Generating a Meta image…");
+      const res = await fetch("/api/story/images/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {
+        data = {};
+      }
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toast("Story image generated");
+      pollMote();
+    } catch (err) {
+      toast(`Image generation failed: ${err.message || err}`, true);
+      pollMote();
+    } finally {
+      els.storyImagesGenerate.disabled = false;
+    }
   }
 
   function openSettings() {
@@ -1486,6 +1565,20 @@
     const storyInterval = Number(config.story_interval_seconds) || 120;
     ensureStoryIntervalOption(storyInterval);
     els.cfgStoryInterval.value = String(storyInterval);
+    els.cfgStoryImagesEnabled.checked = Boolean(config.story_images_enabled);
+    els.cfgMetaKey.value = "";
+    els.cfgMetaKey.placeholder = config.meta_api_key_configured
+      ? "Key saved — enter new key to replace"
+      : "Meta API key";
+    els.cfgMetaClearKey.checked = false;
+    els.cfgMetaModel.value = config.meta_image_model || "muse-image-2.0";
+    els.cfgStoryImagesStyle.value = config.story_images_style || "vector_sheet";
+    els.cfgStoryImagesPerDay.value = String(Number(config.story_images_per_day) || 5);
+    els.cfgStoryImagesPopupMinutes.value = String(
+      config.story_images_popup_minutes != null
+        ? Number(config.story_images_popup_minutes)
+        : 5
+    );
     els.cfgCompanionEnabled.checked = Boolean(config.companion_enabled);
     els.cfgCompanionMode.value = config.companion_mode === "cloud" ? "cloud" : "pair";
     els.cfgCompanionBubbleMode.value =
@@ -1518,6 +1611,7 @@
     updateSettingsMeta(motePayload);
     updateCompanionStatus(motePayload);
     updatePixelJoyUI(motePayload);
+    updateStoryImagesStatus(motePayload);
   }
 
   async function saveSettings() {
@@ -1529,6 +1623,15 @@
         threads_enabled: els.cfgThreadsEnabled.checked,
         story_mode_enabled: els.cfgStoryEnabled.checked,
         story_interval_seconds: Number(els.cfgStoryInterval.value) || 120,
+        story_images_enabled: els.cfgStoryImagesEnabled.checked,
+        meta_image_model: els.cfgMetaModel.value || "muse-image-2.0",
+        story_images_style: els.cfgStoryImagesStyle.value || "vector_sheet",
+        story_images_per_day: Number(els.cfgStoryImagesPerDay.value) || 5,
+        story_images_popup_minutes:
+          els.cfgStoryImagesPopupMinutes.value !== ""
+            ? Number(els.cfgStoryImagesPopupMinutes.value)
+            : 5,
+        meta_clear_api_key: els.cfgMetaClearKey.checked,
         sleep_enabled: els.cfgSleepEnabled.checked,
         sleep_start: els.cfgSleepStart.value || "01:00",
         sleep_end: els.cfgSleepEnd.value || "10:00",
@@ -1575,6 +1678,8 @@
       body.companion_low_quota_percent = Number.isFinite(lowQuotaRaw) ? lowQuotaRaw : 25;
       const companionKey = els.cfgCompanionKey.value.trim();
       if (companionKey) body.companion_groq_api_key = companionKey;
+      const metaKey = els.cfgMetaKey.value.trim();
+      if (metaKey) body.meta_api_key = metaKey;
       const res = await fetch("/api/mote/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1593,7 +1698,13 @@
       updateMoodHoldStatus(data);
       updateCompanionStatus(data);
       updatePixelJoyUI(data);
+      updateStoryImagesStatus(data);
       const savedConfig = data.config || {};
+      els.cfgMetaKey.value = "";
+      els.cfgMetaClearKey.checked = false;
+      els.cfgMetaKey.placeholder = savedConfig.meta_api_key_configured
+        ? "Key saved — enter new key to replace"
+        : "Meta API key";
       els.cfgCompanionKey.value = "";
       els.cfgCompanionClearKey.checked = false;
       els.cfgCompanionKey.placeholder = savedConfig.companion_groq_key_configured
@@ -2208,6 +2319,9 @@
     els.chatOverlay.addEventListener("pointerdown", resetChatIdle);
     els.chatForm.addEventListener("submit", sendChat);
     els.saveSettings.addEventListener("click", saveSettings);
+    if (els.storyImagesGenerate) {
+      els.storyImagesGenerate.addEventListener("click", generateStoryImageNow);
+    }
     els.thinkNow.addEventListener("click", thinkNow);
     els.moodReturnNormal.addEventListener("click", returnToNormalMood);
     els.pixeljoyScan.addEventListener("click", scanPixelJoy);
@@ -2306,6 +2420,9 @@
     }
     if (window.TetrisGame) {
       TetrisGame.init({ showTouch: false });
+    }
+    if (window.MoteStoryImages) {
+      MoteStoryImages.init({ toast });
     }
     if (window.MoteStoryUI) {
       MoteStoryUI.init({

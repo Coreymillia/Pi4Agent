@@ -30,7 +30,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 try:
     from companion import CompanionService
@@ -41,6 +41,7 @@ try:
     from pixeljoy_service import PixelJoyService
     from playback import PlaybackService
     from story import StoryService, condense_story
+    from story_images import StoryImageService
     from trivia import TriviaService
 except ImportError:  # when imported as app.server from the repo root
     from .companion import CompanionService
@@ -51,6 +52,7 @@ except ImportError:  # when imported as app.server from the repo root
     from .pixeljoy_service import PixelJoyService
     from .playback import PlaybackService
     from .story import StoryService, condense_story
+    from .story_images import StoryImageService
     from .trivia import TriviaService
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -594,11 +596,14 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         guest_client = self._is_guest_client()
         if guest_client:
-            if path in ("/", "/index.html", "/mote", "/mote/"):
+            if path in ("/", "/index.html", "/mote", "/mote/", "/gallery", "/gallery/"):
                 self.send_response(302)
                 self.send_header("Location", "/guest")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
+                return
+            if path.startswith("/api/story/images"):
+                self._send_json(403, {"error": "guest mode"})
                 return
             if path.startswith("/api/") and not (
                 path.startswith("/api/guest/")
@@ -646,6 +651,71 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
                 self._send_json(503, {"error": "Story mode is not available"})
                 return
             self._send_json(200, story.chapters_payload())
+            return
+        if path == "/api/story/images":
+            story_images = getattr(self.manager, "story_images", None)
+            if story_images is None:
+                self._send_json(503, {"error": "Story images are not available"})
+                return
+            self._send_json(200, story_images.gallery_payload())
+            return
+        if path.startswith("/api/story/images/file/"):
+            story_images = getattr(self.manager, "story_images", None)
+            if story_images is None:
+                self._send_json(503, {"error": "Story images are not available"})
+                return
+            rest = path[len("/api/story/images/file/"):]
+            parts = rest.split("/", 1)
+            if len(parts) != 2:
+                self._send_json(404, {"error": "not found"})
+                return
+            target = story_images.image_path(unquote(parts[0]), unquote(parts[1]))
+            if target is None:
+                self._send_json(404, {"error": "image not found"})
+                return
+            try:
+                data = target.read_bytes()
+            except OSError:
+                self._send_json(500, {"error": "could not read image"})
+                return
+            qs = parse_qs(urlsplit(self.path).query)
+            download = (qs.get("download") or [""])[0].lower() in ("1", "true", "yes")
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-cache")
+            if download:
+                self.send_header(
+                    "Content-Disposition",
+                    f'attachment; filename="{target.name}"',
+                )
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except BrokenPipeError:
+                self.close_connection = True
+            return
+        if path.startswith("/api/story/images/week/") and path.endswith(".zip"):
+            story_images = getattr(self.manager, "story_images", None)
+            if story_images is None:
+                self._send_json(503, {"error": "Story images are not available"})
+                return
+            week = unquote(path[len("/api/story/images/week/"):-4])
+            result = story_images.week_zip(week)
+            if result is None:
+                self._send_json(404, {"error": "week not found"})
+                return
+            filename, data = result
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except BrokenPipeError:
+                self.close_connection = True
             return
         if path == "/api/story/chat":
             guest = getattr(self.manager, "guest", None)
@@ -909,6 +979,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             rel = "mote.html"
         elif path in ("/guest", "/guest/"):
             rel = "guest.html"
+        elif path in ("/gallery", "/gallery/"):
+            rel = "gallery.html"
         else:
             rel = path.lstrip("/")
 
@@ -1368,6 +1440,20 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
         payload["ok"] = True
         self._send_json(200, payload)
 
+    def _handle_story_images_generate(self) -> None:
+        if self._is_guest_client():
+            self._send_json(403, {"error": "guest mode"})
+            return
+        story_images = getattr(self.manager, "story_images", None)
+        if story_images is None:
+            self._send_json(503, {"error": "Story images are not available"})
+            return
+        result = story_images.generate_now()
+        if result.get("ok"):
+            self._send_json(200, result)
+        else:
+            self._send_json(400, result)
+
     def _handle_story_beat(self) -> None:
         if self._is_guest_client():
             self._send_json(403, {"error": "guest mode"})
@@ -1737,6 +1823,8 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             self._handle_story_mode()
         elif path == "/api/story/beat":
             self._handle_story_beat()
+        elif path == "/api/story/images/generate":
+            self._handle_story_images_generate()
         elif path == "/api/story/presence":
             self._handle_story_presence()
         elif path == "/api/story/chat":
@@ -2041,6 +2129,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.pixeljoy = pixeljoy
     story = StoryService(manager, mote.state_dir)
     manager.story = story
+    story_images = StoryImageService(manager, mote.state_dir)
+    manager.story_images = story_images
     playback = PlaybackService(manager, mote.state_dir)
     manager.playback = playback
 
@@ -2125,6 +2215,17 @@ def main(argv: list[str] | None = None) -> int:
         log("  companion: optional cloud layer off")
     pixeljoy.start()
     story.start()
+    story_images.start()
+    si_state = story_images.state_payload()
+    if si_state.get("enabled"):
+        log(
+            "  story images: enabled (" + si_state["model"] + ", " + si_state["style"]
+            + f", {si_state['per_day']}/day, Meta key "
+            + ("configured" if si_state.get("configured") else "missing")
+            + ", gallery /gallery)"
+        )
+    else:
+        log("  story images: off (gallery /gallery)")
     pj_state = pixeljoy.state_payload()
     if pj_state.get("enabled"):
         log(
@@ -2148,6 +2249,7 @@ def main(argv: list[str] | None = None) -> int:
             portal_httpd.shutdown()
             portal_httpd.server_close()
         httpd.server_close()
+        story_images.stop()
         story.stop()
         pixeljoy.stop()
         companion.stop()

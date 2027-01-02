@@ -461,6 +461,53 @@ stops playback and returns to live.
 - Config keys: `story_mode_enabled` (default `false`),
   `story_interval_seconds` (default `180`, clamp 60–1800).
 
+### Story images (Meta) & weekly gallery
+
+Optional engraving-reference image generation during Story mode using Meta's
+image API (same request pattern as DaliCam):
+
+- **Settings → Story images (Meta):** enable, Meta API key (stored server-side;
+  never returned in API payloads — only `meta_api_key_configured`), Meta model
+  (`muse-image-2.0` default, `muse-image-1.0` option), image style
+  (**Vector Sheet** default, **Salvador Dali**, or **Alternate** — mostly
+  Vector Sheet with occasional Dali), images per day (default **5**, clamp
+  **1–25**), local popup minutes (default **5**, clamp **0–60**), and a
+  **Generate one now** button (counts toward the daily quota). Requires Story
+  mode on and a saved Meta key.
+- **Prompting:** the Vector Sheet and Salvador Dali style prompts are copied
+  **exactly** from DaliCam's `prompt_presets.cpp`; the beat's subject prompt is
+  appended after a blank line (matching DaliCam's `style_prompt + "\n\n" +
+  subject`). Subjects come from image-worthy Story beats (new creature /
+  character, new object or machine, place/chapter changes, encounter/discovery/
+  portal/mystery beats) using the beat's `new_character`/`new_object`/location/
+  concept fields plus Qwen's narration.
+- **Random daily schedule:** each local calendar day gets a randomized set of
+  time slots spread across the remaining day for the configured 1–25 image
+  count. Slots are persisted in `data/story_images_state.json`; missed slots
+  are caught up (with a small minimum gap), failures retry with backoff, and
+  the cap is strictly enforced. Story events already illustrated are tracked
+  (`illustrated_event_ids`) so the same beat is not reused. Manual **Generate
+  one now** consumes the next slot/quota.
+- **Storage:** `data/story_images/<ISO-week>/<timestamp>-beat<id>-<style>.jpg`
+  plus `.json` sidecar metadata (subject, full prompt, style, model, chapter,
+  location, event id, story excerpt). Files are never auto-deleted.
+- **Local Mote popup:** when Story images are enabled, a local-only thumbnail
+  popup appears for the newest image (default 5 minutes, configurable 0–60;
+  click to dismiss). Guests never receive `story_images` payloads and the
+  popup element/script are only in the local Mote page.
+- **WebUI weekly gallery:** main WebUI header link **Gallery** → `/gallery`
+  (local-only; guests are redirected to `/guest` and image APIs return 403).
+  Shows status (enabled/key/model/style/today count/next slot/error), weekly
+  sections, thumbnail cards with metadata and full prompt, **Download JPG**,
+  and **Download week ZIP** (JPGs + sidecar JSONs). Backed by local-only
+  `GET /api/story/images`, `GET /api/story/images/file/<week>/<file>`,
+  `GET /api/story/images/week/<week>.zip`, and
+  `POST /api/story/images/generate`.
+- **Config keys:** `story_images_enabled` (default `false`),
+  `meta_api_key`, `meta_image_model` (`muse-image-2.0`), `story_images_style`
+  (`vector_sheet`), `story_images_per_day` (`5`), `story_images_popup_minutes`
+  (`5`).
+
 ## PixelJoy LED panel (BLE)
 
 Optional BLE LED marquee panel support, simplified from DaliCam's PixelJoy
@@ -651,6 +698,8 @@ trivia_refill_below, trivia_storage_gb, threads_enabled, pet_auto_walk, companio
 companion_mode, companion_groq_model, companion_groq_api_key,
 companion_min_gap_seconds, companion_daily_cap, companion_low_quota_percent,
 companion_bubble_mode, story_mode_enabled, story_interval_seconds,
+story_images_enabled, story_images_per_day, story_images_style,
+story_images_popup_minutes, meta_image_model, meta_api_key,
 pixeljoy_enabled, pixeljoy_repeat, pixeljoy_address,
 pixeljoy_model, pixeljoy_name, pixeljoy_color, pixeljoy_font_size,
 pixeljoy_speed, bluetooth_enabled). Set `PI4AGENT_MOTE=0` to disable the background
@@ -812,6 +861,10 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `POST` | `/api/story/presence` | Returning visitor check-in / welcome greeting |
 | `POST` | `/api/story/mode` | Enable/disable Story mode (local admin only) |
 | `POST` | `/api/story/beat` | Queue next story beat immediately (local admin) |
+| `GET` | `/api/story/images` | Local-only weekly Story image gallery + status |
+| `GET` | `/api/story/images/file/<week>/<file>` | Local-only story image JPG (`?download=1` attachment) |
+| `GET` | `/api/story/images/week/<week>.zip` | Local-only weekly ZIP (JPGs + metadata JSON) |
+| `POST` | `/api/story/images/generate` | Local-only manual Meta image generation (counts toward quota) |
 | `POST` | `/api/playback` | Snapshot messages since last playback/day start for manual playback (local only) |
 | `GET` | `/api/mote/messages/previous?before_id=` | Sequential previous thought (newest→oldest auto playback) |
 | `GET` | `/api/guest/messages/previous?before_id=` | Guest sequential previous thought |

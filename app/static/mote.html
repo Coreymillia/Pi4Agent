@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=25">
+  <link rel="stylesheet" href="/mote.css?v=26">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -250,6 +250,45 @@
           </select>
         </label>
         <p class="hint">Story mode replaces regular thoughts with Mote's endless quantum-explorer adventure (pauses during sleep and games). Use the header <strong>Story</strong> button to turn it on; click it again for the journal and world state.</p>
+        <div class="section-title">Story images (Meta)</div>
+        <label class="row">
+          <span>Enable story images</span>
+          <input id="cfg-story-images-enabled" type="checkbox">
+        </label>
+        <label class="row">
+          <span>Meta API key</span>
+          <input id="cfg-meta-key" type="password" placeholder="Meta API key" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="row">
+          <span>Remove saved key</span>
+          <input id="cfg-meta-clear-key" type="checkbox">
+        </label>
+        <label class="row">
+          <span>Meta image model</span>
+          <select id="cfg-meta-model">
+            <option value="muse-image-2.0">Muse Image 2 (muse-image-2.0)</option>
+            <option value="muse-image-1.0">Muse Image 1 (muse-image-1.0)</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Image style</span>
+          <select id="cfg-story-images-style">
+            <option value="vector_sheet">Vector Sheet</option>
+            <option value="salvador_dali">Salvador Dali</option>
+            <option value="alternate">Alternate (mostly Vector Sheet + Dali)</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Images per day</span>
+          <input id="cfg-story-images-per-day" type="number" min="1" max="25" step="1" value="5">
+        </label>
+        <label class="row">
+          <span>Popup minutes</span>
+          <input id="cfg-story-images-popup-minutes" type="number" min="0" max="60" step="1" value="5">
+        </label>
+        <button id="story-images-generate" class="action-btn secondary" type="button">Generate one now</button>
+        <p class="hint">Uses Meta's image API (default muse-image-2.0) with DaliCam's exact Vector Sheet prompt, or Salvador Dali as the alternative / occasional ALT. Images are scheduled randomly across the day up to the daily limit (1–25, capped 25) and saved in weekly galleries under WebUI → Gallery. A local Mote thumbnail popup appears for the configured minutes (0 hides it); guests never receive these images.</p>
+        <p id="story-images-status" class="hint hidden"></p>
         <label class="row">
           <span>Sleep schedule</span>
           <input id="cfg-sleep-enabled" type="checkbox">
@@ -579,6 +618,15 @@
     </div>
   </div>
 
+  <aside id="story-image-popup" class="story-image-popup hidden" role="status" aria-live="polite" title="New image from Mote's story">
+    <img id="story-image-popup-img" alt="New story image reference">
+    <div class="story-image-popup-body">
+      <div class="story-image-popup-kicker">NEW ENGRAVING REFERENCE</div>
+      <div id="story-image-popup-title" class="story-image-popup-title"></div>
+      <div id="story-image-popup-meta" class="story-image-popup-meta"></div>
+    </div>
+  </aside>
+
   <script src="/typing.js?v=1"></script>
   <script src="/trivia.js?v=2"></script>
   <script src="/tetris.js?v=7"></script>
@@ -587,6 +635,7 @@
   <script src="/scene_env.js?v=3"></script>
   <script src="/story_ui.js?v=4"></script>
   <script src="/playback_ui.js?v=1"></script>
-  <script src="/mote.js?v=26"></script>
+  <script src="/story_images_ui.js?v=1"></script>
+  <script src="/mote.js?v=27"></script>
 </body>
 </html>

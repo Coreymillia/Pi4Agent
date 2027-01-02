@@ -1208,3 +1208,68 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
 - Cross-beat Story echo guard from previous commit kept: `Recent:` removed from
   beat world card, `story_echoes_recent()` fallback, protagonist prompt; live
   beats #19/#20 now mention Mote and are complete (no repeat of The Quiet Twin).
+
+### Story images (Meta) — weekly engraving gallery + local popup
+
+- Backend `app/story_images.py` (`StoryImageService`, state dir
+  `data/story_images_state.json`, images under `data/story_images/<ISO-week>/`):
+  - Meta request copied from DaliCam: `POST
+    https://api.meta.ai/v1/images/generations`, `Authorization: Bearer
+    <meta_api_key>`, model default `muse-image-2.0` (option `muse-image-1.0`),
+    `n:1`, `output_format:"jpeg"`, `response_format:"b64_json"`,
+    `size:"1024x1024"`, timeout 180s; response `data[0].b64_json` decoded and
+    saved as `.jpg`.
+  - Style prompts copied **exactly** from DaliCam `prompt_presets.cpp`
+    (Vector Sheet and Salvador Dali); user prompt appended with `"\n\n"` like
+    DaliCam `build_prompt`. `story_images_style`: vector_sheet default,
+    salvador_dali, or alternate (25% Dali via random). Subject prompt built
+    from image-worthy story events: new_character (with state character kind/
+    note/status), new_object, place_changed/chapter_transition, or
+    encounter/discovery/portal/mystery kind, plus Qwen's story moment, location
+    and concept. New story event fields added: `new_character`,
+    `character`, `new_object`, `chapter_transition`, `place_changed`.
+  - Random daily scheduling: `_prepare_locked` creates `per_day` (1–25 clamp)
+    random sorted slots across remaining local day (packed with spacing if late);
+    state persists slots/completed/retry/illustrated event ids; day rollover
+    resets count/schedule; missed slots catch up with 45s min gap; failures
+    backoff retry (30s doubling to 300s) and redact key from errors/logs.
+    Selection scans last 120 story events, skips illustrated_event_ids, prefers
+    latest image-worthy beat else latest unused beat.
+  - Metadata sidecars include week/file/event/chapter/location/concept/kind/
+    style/style_name/model/label/subject/full prompt/story excerpt; gallery
+    scanner builds weeks newest first; `week_zip` returns JPGs + JSON sidecars;
+    `image_path` validates ISO week + `.jpg` basename and blocks traversal.
+  - `generate_now` local-only manual generation respects enabled/story/key/
+    daily limit/generating and consumes next slot/quota.
+- Config (`app/mote.py`): new defaults `story_images_enabled=False`,
+  `story_images_per_day=5` (clamp 1–25), `story_images_style="vector_sheet"`,
+  `story_images_popup_minutes=5` (clamp 0–60), `meta_image_model="muse-image-2.0"`,
+  `meta_api_key=""`; validation for style/model; `meta_clear_api_key`; key
+  stripped from `/api/mote/state` config with `meta_api_key_configured`;
+  `MoteEngine.update_config` wakes `story_images`; local payload includes
+  `story_images`; guest payload builder omits it. `story_images` generating
+  contributes to local `generating`.
+- Server (`app/server.py`): instantiate/start/stop `StoryImageService`; log
+  status; local-only routes `/api/story/images`, `/api/story/images/file/...`,
+  `/api/story/images/week/....zip`, `POST /api/story/images/generate`; `/gallery`
+  static route; guests redirect `/gallery`→`/guest` and get 403 on
+  `/api/story/images*` (before existing `/api/story/` guest allowlist).
+- UI:
+  - Local settings HTML/JS: Story images (Meta) section with enable, Meta key/
+    remove key, model, style, per-day, popup minutes, Generate now, status
+    line; settings meta includes story images line; key field cleared/placeholder
+    after save. Config saved/reloaded; popup script local-only.
+  - `story_images_ui.js`: local Mote popup thumbnail with label/CH/location/
+    style, shown for `story_images_popup_minutes` remaining window, click to
+    dismiss, keyed by image id; included only in `mote.html` (not guest).
+  - `mote.css?v=26` popup styles; `mote.js?v=27`.
+  - Main WebUI `index.html` header Gallery link; `/gallery` page
+    (`gallery.html`, `gallery.js`, `gallery.css`) shows status, weekly
+    sections, cards, full prompt `<details>`, Download JPG and week ZIP;
+    auto-refresh 30s.
+- Tests: `/tmp/test_story_images.py` covers config clamp/validation/key clear,
+  MoteEngine key redaction, exact style prompts, subject prompt from creature/
+  object, schedule slot count/range/sort, style alternate selection, mocked Meta
+  request URL/headers/body/response decode, file+sidecar storage, state/
+  illustrated ids, gallery/zip/path traversal, daily cap, day rollover, error
+  response + key redaction + retry backoff, missing key; all existing tests pass.
