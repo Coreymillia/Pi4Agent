@@ -208,12 +208,19 @@ models from the UI restarts `llama-server` with the new GGUF.
   boop squish and face expressions (neutral, happy, curious, sleepy, surprised,
   cranky, sad) plus small emote bubbles (heart, ?, z, etc.). Pure ambient
   personality — no hunger/stat decay/death in this first pass.
+- **Auto walk:** on by default (`pet_auto_walk` config / Settings → Meadow pet);
+  Mote wanders on its own, pausing for boop/hop/sit/look and briefly yielding to
+  manual control. Press **LB** on the controller (or toggle **Auto walk** in
+  Settings) to turn it off and steer manually; the setting is shared with guest
+  pages and persists in `mote_config.json`.
 - **Local controls:** HORI controller (Gamepad API) or keyboard:
-  - Left stick / D-pad left-right or keyboard ←/→: walk (world scrolls)
+  - Left stick / D-pad left-right or keyboard ←/→: walk (overrides auto walk)
   - D-pad Up / stick Up or ↑: hop
   - D-pad Down / stick Down or ↓: sit
   - A/Cross or Space: boop; X/Square: zoomies; Y/Triangle: look
-  - B/Circle: Talk; Start/Options: Games menu; Back/Share: cycle scene
+  - LB: toggle auto walk (shows ON/OFF emote)
+  - B/Circle: Talk (requires ~180ms solid press to reject controller spikes);
+    Start/Options: Games menu; Back/Share: cycle scene
 - **Guest controls:** `/guest` has a floating control bar (◀, Hop, Boop, Zoom,
   Sit, Look, ▶). Guests and local controls post to the same shared pet state
   (`/api/pet/*`), so a visitor's boops/movement are mirrored on the installation
@@ -279,7 +286,10 @@ model instead of Groq:
   and times are editable in settings. Sleep/Wake times are dropdowns in
   30-minute increments. Touches still count while sleeping.
 - **Talk** opens a detached in-character chat overlay using the existing
-  `/api/chat` endpoint and model switcher; Talk turns are archived too.
+  `/api/chat` endpoint and model switcher; Talk turns are archived too. Talk
+  auto-closes after **12 seconds** of idle empty input (and does the same on the
+  guest page); typing/clicking resets the timer, and an in-progress reply is
+  never cut off.
 - **Exit / Restart:** corner **Exit** button or `Esc` (when no overlay is open)
   closes the current Mote window to the desktop. Settings also has **Restart
   Mote** (reloads the UI) and **Exit to desktop**.
@@ -295,7 +305,7 @@ interval/screensaver, device_screen_enabled, scene, mood_hold_enabled,
 mood_hold, mood_hold_hours, message_storage_gb, weather_*, wiki_*, quotes_*,
 nws_feed_*, distant_memory_enabled, distant_memory_percent,
 distant_memory_min_age, trivia_enabled, trivia_bank_target,
-trivia_refill_below, trivia_storage_gb). Set `PI4AGENT_MOTE=0` to disable the background
+trivia_refill_below, trivia_storage_gb, pet_auto_walk). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for
@@ -443,7 +453,7 @@ Or run the engine directly and use any OpenAI-compatible client:
 | `GET/POST` | `/api/typing/scores` | Typing game top scores / save score |
 | `GET` | `/api/pet/state` | Shared Mote pet movement/action state |
 | `POST` | `/api/pet/move` | Set direction (`-1`/`0`/`1`) for a pet source |
-| `POST` | `/api/pet/action` | Trigger `boop`/`hop`/`zoomies`/`sit`/`look` |
+| `POST` | `/api/pet/action` | Trigger `boop`/`hop`/`zoomies`/`sit`/`look`/`toggle_auto_walk` |
 | `GET` | `/api/trivia/state` | Trivia bank counts, storage, generator status |
 | `GET` | `/api/trivia/next?session_id=` | Serve the next unused trivia question |
 | `POST` | `/api/trivia/answer` | Check a trivia answer |
