@@ -407,6 +407,27 @@ with an endless, persistent quantum adventure and pauses the Cloud Companion.
   replay until Story mode is disabled (state persists).
 - **PixelJoy:** newest story beat is sent as plain text (no speaker icons in
   Story mode).
+- **Sleep mode (Story + Meadow):** when `sleep_enabled` is on during the
+  local schedule (default **01:00–09:00** when enabled), all Mote screens enter
+  a near-black sleep screen (`#010203`) with a small centered breathing dot and
+  a dim-but-readable Qwen-generated night message. The meadow/sky/weather/pet,
+  story backdrop, HUD, thought/Story bubble, and playback all hide; header
+  controls stay faintly available on hover. Story, regular Mote thoughts,
+  Cloud companion, trivia generation, and Story image generation all pause
+  (image slots are scheduled only in awake hours; manual Generate is blocked),
+  and Story/PixelJoy stay quiet. Touches are still counted. At wake
+  (**09:00**) Meadow returns with the current real-time sky, the latest beat
+  reappears, and the overdue Story beat generates shortly after (then normal
+  3-minute cadence).
+- **Night messages:** a persistent pool in `data/night_messages.json` (max
+  **100**, oldest deleted FIFO once full) is rotated every **60 seconds** on the
+  sleep screen. Qwen slowly generates new calm night lines in the background
+  during sleep (faster while the pool has fewer than 5 lines, then roughly
+  every 8 minutes), saved for reuse; the prompt includes current time/weather
+  and any active **NWS alerts** so lines can gently acknowledge them without
+  alarm. A built-in fallback line ("The meadow is quiet. The stars keep
+  watch.") shows until the first line is available. Both local Mote and guest
+  sleep screens display the same current night message in dark blue-gray text.
 - **Persistence:** Story progress lives in `data/story_state.json`
   (`next_event_id`, beat count, chapter/beat count, location, universe,
   plan, characters, inventory, mysteries, discoveries, decisions, timelines,

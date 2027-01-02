@@ -40,6 +40,7 @@ try:
     from pet import PetController
     from pixeljoy_service import PixelJoyService
     from playback import PlaybackService
+    from night_messages import NightMessageService
     from story import StoryService, condense_story
     from story_images import StoryImageService
     from trivia import TriviaService
@@ -51,6 +52,7 @@ except ImportError:  # when imported as app.server from the repo root
     from .pet import PetController
     from .pixeljoy_service import PixelJoyService
     from .playback import PlaybackService
+    from .night_messages import NightMessageService
     from .story import StoryService, condense_story
     from .story_images import StoryImageService
     from .trivia import TriviaService
@@ -1089,6 +1091,17 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             else None,
             "celestial": payload.get("celestial"),
             "story": payload.get("story"),
+            "night": (
+                {
+                    "sleeping": bool((payload.get("night") or {}).get("sleeping")),
+                    "message": str((payload.get("night") or {}).get("message") or ""),
+                    "message_id": int((payload.get("night") or {}).get("message_id") or 0),
+                    "alert": str((payload.get("night") or {}).get("alert") or ""),
+                    "count": int((payload.get("night") or {}).get("count") or 0),
+                }
+                if isinstance(payload.get("night"), dict)
+                else None
+            ),
             "state": {
                 "mood": state.get("mood"),
                 "mood_hold_until": int(state.get("mood_hold_until") or 0),
@@ -2131,6 +2144,8 @@ def main(argv: list[str] | None = None) -> int:
     manager.story = story
     story_images = StoryImageService(manager, mote.state_dir)
     manager.story_images = story_images
+    night_messages = NightMessageService(manager, mote.state_dir)
+    manager.night_messages = night_messages
     playback = PlaybackService(manager, mote.state_dir)
     manager.playback = playback
 
@@ -2216,6 +2231,7 @@ def main(argv: list[str] | None = None) -> int:
     pixeljoy.start()
     story.start()
     story_images.start()
+    night_messages.start()
     si_state = story_images.state_payload()
     if si_state.get("enabled"):
         log(
@@ -2226,6 +2242,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         log("  story images: off (gallery /gallery)")
+    night_state = night_messages.state_payload()
+    log(
+        "  night messages: "
+        + ("sleep active" if night_state.get("sleeping") else "sleep off")
+        + f" · {night_state.get('count', 0)} saved"
+    )
     pj_state = pixeljoy.state_payload()
     if pj_state.get("enabled"):
         log(
@@ -2249,6 +2271,7 @@ def main(argv: list[str] | None = None) -> int:
             portal_httpd.shutdown()
             portal_httpd.server_close()
         httpd.server_close()
+        night_messages.stop()
         story_images.stop()
         story.stop()
         pixeljoy.stop()

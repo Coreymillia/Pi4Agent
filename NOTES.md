@@ -1300,3 +1300,34 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
 - Tests: all story, story_images, playback, threads, companion, pixeljoy, pet,
   scene tests pass. Mock screenshots verified header button (480×320), gallery
   overlay with cards/downloads, local popup, settings section.
+
+### Sleep night messages + wake 09:00 + Meta enabled
+
+- New `app/night_messages.py` (`NightMessageService`, state
+  `data/night_messages.json`, max `MAX_NIGHT_MESSAGES=100` FIFO):
+  - Persistent pool `{messages:[{id,text,ts,alert}], next_id, current_id,
+    next_rotate_at, next_generate_at, last_error}`; sanitize dedupes/caps,
+    reload preserves pool/current. Fallback message until first generated line.
+  - Worker runs only while `sleep_enabled` and `is_sleeping(config)`; rotates
+    current message every `ROTATE_SECONDS=60` by cycling pool (reuses old
+    lines); generates new lines with Qwen through llama-server
+    (`max_tokens=65`, temperature 0.9, stop `\n\n`) using
+    `manager.inference_lock`; generation interval 120s while pool <5 then 480s;
+    failures backoff 120s; prevents near-duplicate lines (word overlap >=70%);
+    Qwen output cleaned (strip Night message:/quotes/markdown, first complete
+    sentence, 4-28 words, ASCII, max 170 chars, reject prompt leaks/questions).
+  - Prompt: Mote quiet presence beside sleeper; one gentle pleasant 8-18 word
+    night message; includes local time, weather snapshot (temp/forecast), recent
+    messages to avoid, and active NWS alert strings ("gently acknowledge
+    without alarm"). Stored message keeps alert metadata.
+  - `state_payload()` exposes sleeping/message/message_id/alert/count/
+    generating/last_error/next times; included in local `/api/mote/state`
+    (`night`) and slim in `/api/guest/state`; local `MoteEngine` notifies
+    service on config updates; server starts/stops/logs service.
+- UI: local+guest `sleep-layer` now wraps breathing dot + `#sleep-message`
+  (dark blue-gray `rgba(146,168,194,0.78)`, centered, readable at 480×320);
+  `mote.js` v29 / `guest.js` v16 update message only while sleeping; CSS
+  `mote.css` v28; guest CSS version bumped. Settings sleep hint updated.
+- Tests: `/tmp/test_night.py` covers cleaning, prompt weather/alerts, mocked
+  Qwen call, save/persist/rotate reuse, duplicate rejection, 100-item FIFO cap,
+  MoteEngine payload integration; all tests pass.

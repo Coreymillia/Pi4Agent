@@ -1308,6 +1308,8 @@ class MoteEngine:
         )
         if story_images_payload and config.get("story_images_enabled"):
             generating = generating or bool(story_images_payload.get("generating"))
+        night = getattr(self.manager, "night_messages", None)
+        night_payload = night.state_payload() if night is not None else None
         payload_now = time.time()
         payload = {
             "now": int(payload_now),
@@ -1334,6 +1336,8 @@ class MoteEngine:
             payload["story"] = story_payload
         if story_images_payload is not None:
             payload["story_images"] = story_images_payload
+        if night_payload is not None:
+            payload["night"] = night_payload
         return payload
 
     def touch(self, count: int = 1) -> dict:
@@ -1383,6 +1387,9 @@ class MoteEngine:
         story_images = getattr(self.manager, "story_images", None)
         if story_images is not None:
             story_images.on_config_updated()
+        night = getattr(self.manager, "night_messages", None)
+        if night is not None:
+            night.on_config_updated()
         return self.get_payload()
 
     def trigger_now(self) -> tuple[bool, str]:

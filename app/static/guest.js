@@ -7,6 +7,7 @@
     thought: $("thought"),
     wonderLine: $("wonder-line"),
     sleepLayer: $("sleep-layer"),
+    sleepMessage: $("sleep-message"),
     weather: $("weather"),
     weatherIcon: $("weather-icon"),
     weatherText: $("weather-text"),
@@ -523,6 +524,13 @@
     const state = (payload && payload.state) || {};
     history = Array.isArray(state.history) ? state.history : [];
     const sleeping = Boolean(payload && payload.sleeping);
+    const night = (payload && payload.night) || {};
+    if (els.sleepMessage) {
+      const sleepText = sleeping ? String(night.message || "") : "";
+      if (els.sleepMessage.textContent !== sleepText) {
+        els.sleepMessage.textContent = sleepText;
+      }
+    }
     updateWeather(payload);
     applyScene((payload && payload.scene) || "classic");
     updateSceneEnvironment(payload);

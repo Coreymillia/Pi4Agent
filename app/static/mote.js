@@ -21,6 +21,7 @@
     playStatusIcon: $("play-status-icon"),
     playStatusText: $("play-status-text"),
     hwStats: $("hw-stats"),
+    sleepMessage: $("sleep-message"),
     visitorAlert: $("visitor-alert"),
     visitorCount: $("visitor-count"),
     toast: $("toast"),
@@ -369,6 +370,13 @@
     const config = payload.config || {};
     history = Array.isArray(state.history) ? state.history : [];
     const sleeping = Boolean(payload.sleeping);
+    const night = payload.night || {};
+    if (els.sleepMessage) {
+      const sleepText = sleeping ? String(night.message || "") : "";
+      if (els.sleepMessage.textContent !== sleepText) {
+        els.sleepMessage.textContent = sleepText;
+      }
+    }
     updateWeather(payload);
     updateHardwareStats(payload);
     applyScene(config.scene || "classic");
