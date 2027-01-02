@@ -1483,9 +1483,9 @@ class MoteEngine:
         thread_kind = ""
         plan_thread_update = None
         subject_tag = ""
-        spark = self._choose_spark(snapshot, total)
 
         if threads:
+            spark = self._choose_spark(snapshot, total)
             if source == "internal":
                 active = snapshot.get("active_thread") or {}
                 active_subject = ""
@@ -1551,6 +1551,8 @@ class MoteEngine:
                 plan_thread_update = None
         else:
             plan_thread_update = {}
+            spark_choices = [s for s in SPARKS if s != self._last_spark] or SPARKS
+            spark = random.choice(spark_choices)
 
         prompt = build_thought_prompt(
             snapshot,
