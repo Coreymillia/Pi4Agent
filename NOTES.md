@@ -770,3 +770,47 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
 - Tests extended: Qwen-only thought sets live `speaker=""` despite caller
   speaker; latest-message recovery omits speaker when companion off; companion
   speaker restored when enabled; all PixelJoy/companion/worker tests pass.
+
+### Thought threads + varied length (threads_enabled)
+
+- User wanted occasional subject holding, gradual movement, varied length
+  (brief/more), never stuck, past-memory returns, while keeping rambling.
+  Implemented single settings toggle **Thought threads & varied length**
+  (`threads_enabled`, default true in `DEFAULT_CONFIG`; off restores old
+  behavior).
+- `app/mote.py`:
+  - Constants: `THREAD_LENGTH_OPTIONS` {1:35%,2:30%,3:20%,4:15%},
+    `THREAD_COOLDOWN_THOUGHTS=24`, `THREAD_RETURN_PERCENT=10`,
+    `THREAD_HISTORY_MAX=120`, length profiles brief/normal/longer with
+    word targets 6–14/20–45/45–65 and max_tokens 60/100/160.
+  - Helpers: `weighted_choice`, `thread_phase_for` (open→hold→drift→release),
+    `content_word_set`/`thought_too_similar` (>62% overlap with last 4 thoughts).
+  - Planner `_plan_thought`: source selection unchanged (`_pick_content_block`);
+    internal thoughts use active thread phases or start a new weighted thread
+    from spark pool (avoiding 24-thought cooldown) or 10% returning old subject
+    when distant memory enabled and subject older than
+    max(distant_memory_min_age, 24). Feed/memory wildcards leave active thread
+    paused; threads off bypasses thread directives and uses fixed normal/100.
+  - `build_thought_prompt` now takes `length_words`, `thread_subject`,
+    `thread_phase`, `thread_kind`; injects compact phase directive and no prior
+    thought text. Returning opening says "A subject from long ago returns".
+  - `_generate_thought_locked`: up to 2 attempts; if threads enabled and thought
+    too similar to recent, retry with fresh seed (force_new bypasses active
+    thread and content sources), accept second attempt if still similar; only
+    commits state/messages on accepted thought. Persists `active_thread`,
+    `subject_last_used` (trim newest 120); clears thread on release/one-off;
+    archive/history entries include `thread`, `thread_phase`, `length_mode`.
+    Thread metadata logged `[thread phase: subject]`; PixelJoy sends plain text
+    (icons still companion-only).
+  - State sanitization for active_thread/subject_last_used; config normalization
+    includes threads_enabled; update_config clears active_thread when threads
+    disabled.
+- UI: Settings toggle next to Thought interval + hint; JS open/save wiring;
+  settings meta shows `Thought threads: on/off` and active thread progress
+  `(step+1/length)`. Bumped `mote.js?v=22`.
+- Tests: `/tmp/test_threads.py` covers phase mapping, similarity guard,
+  weighted choices, prompt directives, integration open→hold→drift→clear,
+  L=1 standalone, wildcard pauses thread, returning old subject, similarity
+  retry commits only final thought, threads-off old behavior, config normalize;
+  all companion/pixeljoy/thread tests pass.
+- Live verification (after deploy): pending.

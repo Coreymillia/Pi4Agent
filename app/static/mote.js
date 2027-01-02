@@ -34,6 +34,7 @@
     settingsClose: $("settings-close"),
     cfgEnabled: $("cfg-enabled"),
     cfgInterval: $("cfg-interval"),
+    cfgThreadsEnabled: $("cfg-threads-enabled"),
     cfgSleepEnabled: $("cfg-sleep-enabled"),
     cfgSleepStart: $("cfg-sleep-start"),
     cfgSleepEnd: $("cfg-sleep-end"),
@@ -1260,6 +1261,13 @@
       `Model: ${payload.model || "—"}${payload.ready ? "" : " (loading)"}`,
       `Status: ${status}`,
       `Thoughts: ${state.total_thoughts || 0}   Touches pending: ${state.pending_touches || 0}`,
+      `Thought threads: ${
+        config.threads_enabled === false
+          ? "off"
+          : state.active_thread && state.active_thread.subject
+            ? `on · holding "${state.active_thread.subject}" (${(Number(state.active_thread.step) || 0) + 1}/${Number(state.active_thread.length) || 1})`
+            : "on"
+      }`,
       `HDMI screensaver: ${
         config.screensaver_enabled === false
           ? "off"
@@ -1405,6 +1413,7 @@
     const interval = Number(config.interval_seconds) || 90;
     ensureIntervalOption(interval);
     els.cfgInterval.value = String(interval);
+    els.cfgThreadsEnabled.checked = config.threads_enabled !== false;
     els.cfgCompanionEnabled.checked = Boolean(config.companion_enabled);
     els.cfgCompanionMode.value = config.companion_mode === "cloud" ? "cloud" : "pair";
     els.cfgCompanionBubbleMode.value =
@@ -1445,6 +1454,7 @@
       const body = {
         enabled: els.cfgEnabled.checked,
         interval_seconds: Number(els.cfgInterval.value),
+        threads_enabled: els.cfgThreadsEnabled.checked,
         sleep_enabled: els.cfgSleepEnabled.checked,
         sleep_start: els.cfgSleepStart.value || "01:00",
         sleep_end: els.cfgSleepEnd.value || "10:00",

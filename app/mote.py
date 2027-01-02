@@ -151,6 +151,19 @@ MAX_WONDERS = 3
 WONDER_TTL_THOUGHTS = 10
 MAX_CONTENT_SEEN = 50
 
+# Thought-thread experiment (controlled subject momentum + varied length).
+THREAD_LENGTH_OPTIONS = ((1, 35), (2, 30), (3, 20), (4, 15))
+THREAD_COOLDOWN_THOUGHTS = 24
+THREAD_RETURN_PERCENT = 10
+THREAD_HISTORY_MAX = 120
+THREAD_SUBJECT_MAX_CHARS = 80
+LENGTH_OPTIONS = (("brief", 30), ("normal", 50), ("longer", 20))
+LENGTH_PROFILES = {
+    "brief": ("6 to 14 words", 60),
+    "normal": ("20 to 45 words", 100),
+    "longer": ("45 to 65 words", 160),
+}
+
 MEMORY_STOPWORDS = {
     "the", "and", "but", "for", "with", "from", "that", "this", "these",
     "those", "there", "here", "what", "which", "who", "when", "where",
@@ -200,9 +213,54 @@ def memory_trace(text: str, max_words: int = 4) -> str:
     return ", ".join(chosen)
 
 
+def weighted_choice(options) -> int:
+    total = sum(weight for _value, weight in options)
+    if total <= 0:
+        return options[0][0]
+    roll = random.random() * total
+    acc = 0.0
+    for value, weight in options:
+        acc += weight
+        if roll < acc:
+            return value
+    return options[-1][0]
+
+
+def thread_phase_for(step: int, length: int) -> str:
+    """Phase for a thread turn: open -> hold -> drift -> release."""
+    if step <= 0 or length <= 1:
+        return "open"
+    if step >= length - 1:
+        return "release" if length >= 4 else "drift"
+    if step == 1:
+        return "hold"
+    return "drift"
+
+
+def content_word_set(text: str) -> set[str]:
+    words = re.findall(r"[A-Za-z][A-Za-z'-]*", str(text or "").lower())
+    return {w for w in words if len(w) >= 3 and w not in MEMORY_STOPWORDS}
+
+
+def thought_too_similar(text: str, recent_thoughts: list[str]) -> bool:
+    """Cheap repetition guard: high content-word overlap with recent thoughts."""
+    words = content_word_set(text)
+    if len(words) < 3:
+        return False
+    for previous in (recent_thoughts or [])[:4]:
+        prev_words = content_word_set(previous)
+        if len(prev_words) < 3:
+            continue
+        denom = min(len(words), len(prev_words))
+        if denom >= 3 and (len(words & prev_words) / denom) >= 0.62:
+            return True
+    return False
+
+
 DEFAULT_CONFIG = {
     "enabled": True,
     "interval_seconds": 90,
+    "threads_enabled": True,
     "sleep_enabled": True,
     "sleep_start": "01:00",
     "sleep_end": "10:00",
@@ -262,6 +320,8 @@ DEFAULT_STATE = {
     "mood_hold_until": 0,
     "last_category": "",
     "recent_thoughts": [],
+    "active_thread": {},
+    "subject_last_used": {},
     "wonders": [],
     "pending_touches": 0,
     "history": [],
@@ -459,6 +519,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         "trivia_enabled",
         "pet_auto_walk",
         "companion_enabled",
+        "threads_enabled",
         "pixeljoy_enabled",
         "pixeljoy_repeat",
         "bluetooth_enabled",
@@ -629,6 +690,10 @@ def build_thought_prompt(
     content_block: str = "",
     forced_mood: str = "",
     distant_memory: str = "",
+    length_words: str = "20 to 45 words",
+    thread_subject: str = "",
+    thread_phase: str = "",
+    thread_kind: str = "",
 ) -> str:
     """Few-shot Mote prompt tuned for Qwen 0.5B on the Pi 4.
 
@@ -672,7 +737,7 @@ def build_thought_prompt(
         "the thought simply appears on screen.",
         "",
         "Your voice: curious, dryly funny, quietly observant, occasionally uneasy. "
-        "Plain, specific, concrete, a little off-centre. 20 to 45 words. Never mention "
+        "Plain, specific, concrete, a little off-centre. " + str(length_words) + ". Never mention "
         "being an AI or a model. Never address a reader.",
         "",
         "Here is an example of one of your thoughts:",
@@ -700,6 +765,39 @@ def build_thought_prompt(
         lines.append(
             "Write a new thought in that exact three-line format, in your own words, "
             f"making the source item above the main subject (lean toward: {category})."
+        )
+    elif thread_subject:
+        phase = thread_phase or "open"
+        subject = thread_subject
+        if phase == "open":
+            if thread_kind == "returning":
+                directive = (
+                    f"A subject from long ago returns: {subject}. Do not repeat old thoughts; "
+                    "notice it again from a fresh angle."
+                )
+            else:
+                directive = (
+                    f"A small subject for this thought: {subject}. Notice something concrete about it."
+                )
+        elif phase == "hold":
+            directive = (
+                f"Stay with this same small subject for one more thought: {subject}. "
+                "Add one new concrete detail or sense; do not repeat earlier wording."
+            )
+        elif phase == "drift":
+            directive = (
+                f"Let {subject} lead you to one nearby thing (a small association), "
+                "and follow that instead of staying on the original subject."
+            )
+        else:
+            directive = (
+                f"Leave {subject} behind now; turn to one fresh small thing you notice "
+                f"(suggestion: {spark})."
+            )
+        lines.append(directive)
+        lines.append(
+            "Write a new thought in that exact three-line format, in your own words "
+            f"(lean toward: {category} - {CATEGORY_GUIDES[category]})."
         )
     else:
         extra = ""
@@ -812,6 +910,41 @@ class MoteEngine:
         s["last_category"] = str(s.get("last_category") or "")
         s["recent_thoughts"] = [str(x) for x in (s.get("recent_thoughts") or [])][:MAX_RECENT_THOUGHTS]
         s["history"] = [x for x in (s.get("history") or []) if isinstance(x, dict)][:MAX_HISTORY]
+        active = s.get("active_thread")
+        clean_active: dict = {}
+        if isinstance(active, dict):
+            subject = str(active.get("subject") or "").strip()[:THREAD_SUBJECT_MAX_CHARS]
+            try:
+                step = int(active.get("step") or 0)
+                length = int(active.get("length") or 0)
+                started = int(active.get("started_at_thought") or 0)
+            except (TypeError, ValueError):
+                step, length, started = 0, 0, 0
+            if subject and 1 <= length <= 4 and 0 <= step < length:
+                clean_active = {
+                    "subject": subject,
+                    "step": step,
+                    "length": length,
+                    "kind": str(active.get("kind") or "spark")[:24],
+                    "started_at_thought": max(0, started),
+                }
+        s["active_thread"] = clean_active
+        used_raw = s.get("subject_last_used")
+        clean_used: dict[str, int] = {}
+        if isinstance(used_raw, dict):
+            for key, value in used_raw.items():
+                subject = str(key or "").strip()[:THREAD_SUBJECT_MAX_CHARS]
+                if not subject:
+                    continue
+                try:
+                    last = int(value)
+                except (TypeError, ValueError):
+                    continue
+                clean_used[subject] = max(0, last)
+            if len(clean_used) > THREAD_HISTORY_MAX:
+                ordered = sorted(clean_used.items(), key=lambda kv: kv[1], reverse=True)
+                clean_used = dict(ordered[:THREAD_HISTORY_MAX])
+        s["subject_last_used"] = clean_used
         valid_wonders = []
         for item in s.get("wonders") or []:
             if isinstance(item, dict) and item.get("text"):
@@ -1156,6 +1289,8 @@ class MoteEngine:
             old_enabled = bool(old.get("mood_hold_enabled", False)) and old_until > now
             self.config = normalize_config_patch(patch, self.config)
             new = self.config
+            if not new.get("threads_enabled", True):
+                self.state["active_thread"] = {}
             if not new.get("mood_hold_enabled", False):
                 self.state["mood_hold_until"] = 0
             else:
@@ -1261,24 +1396,161 @@ class MoteEngine:
 
     # ---- thought generation --------------------------------------------
 
-    def _generate_thought_locked(self) -> bool:
-        now = time.time()
-        forced_mood = self._active_hold_mood(now)
-        with self._lock:
-            snapshot = copy.deepcopy(self.state)
-            config = dict(self.config)
-            first_of_boot = self._first_of_boot
-            last_category = snapshot.get("last_category", "")
+    def _choose_spark(
+        self, snapshot: dict, total: int, exclude_subject: str = ""
+    ) -> str:
+        used = snapshot.get("subject_last_used") or {}
+        candidates = []
+        for spark in SPARKS:
+            if spark == self._last_spark or spark == exclude_subject:
+                continue
+            try:
+                last = int(used.get(spark, -1000000))
+            except (TypeError, ValueError):
+                last = -1000000
+            if total - last < THREAD_COOLDOWN_THOUGHTS:
+                continue
+            candidates.append(spark)
+        if not candidates:
+            candidates = [
+                s for s in SPARKS if s != self._last_spark and s != exclude_subject
+            ]
+        if not candidates:
+            candidates = [s for s in SPARKS if s != exclude_subject] or list(SPARKS)
+        return random.choice(candidates)
 
+    def _pick_thread_subject(
+        self, config: dict, snapshot: dict, total: int
+    ) -> tuple[str, str]:
+        used = snapshot.get("subject_last_used") or {}
+        try:
+            min_age = int(config.get("distant_memory_min_age", 50))
+        except (TypeError, ValueError):
+            min_age = 50
+        min_age = max(1, min(min_age, 1000))
+        age_gate = max(min_age, THREAD_COOLDOWN_THOUGHTS)
+        if (
+            config.get("distant_memory_enabled", True)
+            and random.random() * 100 < THREAD_RETURN_PERCENT
+        ):
+            old = []
+            for subject, last in used.items():
+                if subject not in SPARKS:
+                    continue
+                try:
+                    last_value = int(last)
+                except (TypeError, ValueError):
+                    continue
+                if total - last_value >= age_gate:
+                    old.append(subject)
+            if old:
+                return random.choice(old), "returning"
+        return self._choose_spark(snapshot, total), "spark"
+
+    def _choose_length(self, config: dict) -> tuple[str, str, int]:
+        if not config.get("threads_enabled", False):
+            return "normal", "20 to 45 words", 100
+        mode = weighted_choice(LENGTH_OPTIONS)
+        words, max_tokens = LENGTH_PROFILES.get(mode, LENGTH_PROFILES["normal"])
+        return mode, words, max_tokens
+
+    def _plan_thought(
+        self,
+        config: dict,
+        snapshot: dict,
+        now: float,
+        first_of_boot: bool,
+        forced_mood: str,
+        force_new: bool = False,
+    ) -> dict:
+        total = int(snapshot.get("total_thoughts", 0) or 0)
+        last_category = str(snapshot.get("last_category") or "")
         category_choices = [c for c in CATEGORIES if c != last_category] or CATEGORIES
         category = random.choice(category_choices)
-        spark_choices = [s for s in SPARKS if s != self._last_spark] or SPARKS
-        spark = random.choice(spark_choices)
+        length_mode, length_words, max_tokens = self._choose_length(config)
+        if force_new:
+            source, content_block, distant_memory = "internal", "", ""
+        else:
+            source, content_block, distant_memory = self._pick_content_block(config, now)
 
-        source, content_block, distant_memory = self._pick_content_block(config, now)
         weather_line = ""
         if source != "nws" and config.get("weather_enabled", True):
             weather_line = self.weather.prompt_line(config)
+
+        threads = bool(config.get("threads_enabled", False))
+        thread_subject = ""
+        thread_phase = ""
+        thread_kind = ""
+        plan_thread_update = None
+        subject_tag = ""
+        spark = self._choose_spark(snapshot, total)
+
+        if threads:
+            if source == "internal":
+                active = snapshot.get("active_thread") or {}
+                active_subject = ""
+                active_kind = "spark"
+                step = 0
+                length = 0
+                started = total + 1
+                if isinstance(active, dict):
+                    active_subject = str(active.get("subject") or "").strip()[
+                        :THREAD_SUBJECT_MAX_CHARS
+                    ]
+                    active_kind = str(active.get("kind") or "spark")[:24]
+                    try:
+                        step = int(active.get("step") or 0)
+                        length = int(active.get("length") or 0)
+                        started = int(active.get("started_at_thought") or (total + 1))
+                    except (TypeError, ValueError):
+                        step, length = 0, 0
+                valid_active = bool(
+                    active_subject and 1 <= length <= 4 and 0 <= step < length
+                )
+                if valid_active and not force_new:
+                    thread_subject = active_subject
+                    thread_kind = active_kind
+                    thread_phase = thread_phase_for(step, length)
+                    if thread_phase == "release":
+                        spark = self._choose_spark(
+                            snapshot, total, exclude_subject=thread_subject
+                        )
+                    if step + 1 >= length:
+                        plan_thread_update = {}
+                    else:
+                        plan_thread_update = {
+                            "subject": thread_subject,
+                            "step": step + 1,
+                            "length": length,
+                            "kind": thread_kind,
+                            "started_at_thought": max(0, started),
+                        }
+                    subject_tag = thread_subject
+                else:
+                    length = weighted_choice(THREAD_LENGTH_OPTIONS)
+                    thread_subject, thread_kind = self._pick_thread_subject(
+                        config, snapshot, total
+                    )
+                    thread_phase = thread_phase_for(0, length)
+                    spark = self._choose_spark(
+                        snapshot, total, exclude_subject=thread_subject
+                    )
+                    if length >= 2:
+                        plan_thread_update = {
+                            "subject": thread_subject,
+                            "step": 1,
+                            "length": length,
+                            "kind": thread_kind,
+                            "started_at_thought": total + 1,
+                        }
+                    else:
+                        plan_thread_update = {}
+                    subject_tag = thread_subject
+            else:
+                # Feed / weather / distant-memory wildcard: pause any active thread.
+                plan_thread_update = None
+        else:
+            plan_thread_update = {}
 
         prompt = build_thought_prompt(
             snapshot,
@@ -1288,52 +1560,111 @@ class MoteEngine:
             now,
             weather_line=weather_line,
             content_block=content_block,
-            forced_mood=forced_mood or "",
+            forced_mood=forced_mood,
             distant_memory=distant_memory,
+            length_words=length_words,
+            thread_subject=thread_subject,
+            thread_phase=thread_phase,
+            thread_kind=thread_kind,
         )
+        return {
+            "prompt": prompt,
+            "category": category,
+            "spark": spark,
+            "source": source,
+            "length_mode": length_mode,
+            "max_tokens": max_tokens,
+            "thread_subject": thread_subject,
+            "thread_phase": thread_phase,
+            "thread_kind": thread_kind,
+            "plan_thread_update": plan_thread_update,
+            "subject_tag": subject_tag,
+        }
+
+    def _generate_thought_locked(self) -> bool:
+        now = time.time()
+        forced_mood = self._active_hold_mood(now)
+        with self._lock:
+            snapshot = copy.deepcopy(self.state)
+            config = dict(self.config)
+            first_of_boot = self._first_of_boot
 
         manager_status = self.manager.status()
         active_model = manager_status.get("active_model") or "local"
-        payload = {
-            "model": active_model,
-            "messages": [{"role": "user", "content": prompt}],
-            "stream": False,
-            "max_tokens": 100,
-            "temperature": 0.9,
-        }
         url = f"http://127.0.0.1:{self.manager.llama_port}/v1/chat/completions"
-        request = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
         t0 = time.monotonic()
-        log(f"mote: thinking with {active_model} (prompt {len(prompt)} chars)")
-        try:
-            with urllib.request.urlopen(request, timeout=240) as response:
-                body = response.read()
-            data = json.loads(body.decode("utf-8", errors="replace"))
-            message = data["choices"][0]["message"]
-            content = message.get("content") or message.get("reasoning_content") or ""
-        except Exception as exc:  # network, timeout, malformed response
-            self._record_error(
-                f"thought request failed after {time.monotonic() - t0:.1f}s: {exc}"
+        parsed = None
+        plan = None
+
+        for attempt in range(2):
+            plan = self._plan_thought(
+                config,
+                snapshot,
+                now,
+                first_of_boot,
+                forced_mood or "",
+                force_new=(attempt > 0),
             )
+            payload = {
+                "model": active_model,
+                "messages": [{"role": "user", "content": plan["prompt"]}],
+                "stream": False,
+                "max_tokens": plan["max_tokens"],
+                "temperature": 0.9,
+            }
+            request = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            thread_bit = ""
+            if plan["thread_subject"]:
+                thread_bit = (
+                    f", thread {plan['thread_phase']}: {plan['thread_subject']}"
+                )
+            log(
+                f"mote: thinking with {active_model} (prompt {len(plan['prompt'])} chars, "
+                f"{plan['length_mode']}{thread_bit})"
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=240) as response:
+                    body = response.read()
+                data = json.loads(body.decode("utf-8", errors="replace"))
+                message = data["choices"][0]["message"]
+                content = message.get("content") or message.get("reasoning_content") or ""
+            except Exception as exc:  # network, timeout, malformed response
+                self._record_error(
+                    f"thought request failed after {time.monotonic() - t0:.1f}s: {exc}"
+                )
+                return False
+            parsed = parse_thought_reply(content, plan["category"])
+            if not parsed["ok"]:
+                self._record_error(
+                    f"reply contained no usable thought: {clean_ascii(content, 160)!r}"
+                )
+                return False
+            if forced_mood:
+                parsed["mood"] = forced_mood
+            if config.get("threads_enabled", False) and thought_too_similar(
+                parsed["thought"], snapshot.get("recent_thoughts") or []
+            ):
+                if attempt == 0:
+                    log("mote: thought too similar to a recent one; retrying with a fresh seed")
+                    continue
+                log("mote: retry still similar; accepting to keep Mote thinking")
+            break
+
+        if parsed is None or plan is None:
             return False
         elapsed = time.monotonic() - t0
-
-        parsed = parse_thought_reply(content, category)
-        if not parsed["ok"]:
-            self._record_error(
-                f"reply contained no usable thought: {clean_ascii(content, 160)!r}"
-            )
-            return False
-        if forced_mood:
-            parsed["mood"] = forced_mood
+        category = plan["category"]
+        spark = plan["spark"]
+        source = plan["source"]
 
         with self._lock:
             state = self.state
-            state["total_thoughts"] = int(state.get("total_thoughts", 0)) + 1
+            total_new = int(state.get("total_thoughts", 0)) + 1
+            state["total_thoughts"] = total_new
             state["mood"] = parsed["mood"]
             state["last_category"] = category
             state["last_thought_at"] = int(now)
@@ -1341,40 +1672,71 @@ class MoteEngine:
             state["last_error"] = ""
             self._last_spark = spark
 
+            if config.get("threads_enabled", False):
+                if plan.get("plan_thread_update") is not None:
+                    state["active_thread"] = copy.deepcopy(
+                        plan["plan_thread_update"] or {}
+                    )
+                tag = str(plan.get("subject_tag") or "").strip()[
+                    :THREAD_SUBJECT_MAX_CHARS
+                ]
+                if tag:
+                    used = dict(state.get("subject_last_used") or {})
+                    used[tag] = total_new
+                    if len(used) > THREAD_HISTORY_MAX:
+                        ordered = sorted(
+                            used.items(), key=lambda kv: kv[1], reverse=True
+                        )
+                        used = dict(ordered[:THREAD_HISTORY_MAX])
+                    state["subject_last_used"] = used
+            else:
+                state["active_thread"] = {}
+
             recent = [parsed["thought"]] + list(state.get("recent_thoughts", []))
             state["recent_thoughts"] = recent[:MAX_RECENT_THOUGHTS]
 
             if parsed["wonder"]:
                 wonders = list(state.get("wonders", []))
-                if not any(w.get("text") == parsed["wonder"] for w in wonders if isinstance(w, dict)):
+                if not any(
+                    w.get("text") == parsed["wonder"]
+                    for w in wonders
+                    if isinstance(w, dict)
+                ):
                     wonders.insert(
                         0,
                         {
                             "text": parsed["wonder"],
-                            "added_at_thought": state["total_thoughts"],
+                            "added_at_thought": total_new,
                         },
                     )
                 state["wonders"] = wonders[:MAX_WONDERS]
 
-            message_id = self.messages.append(
-                {
-                    "kind": "thought",
-                    "ts": int(now),
-                    "mood": parsed["mood"],
-                    "thought": parsed["thought"],
-                    "wonder": parsed["wonder"],
-                    "source": source,
-                }
-            )
-            entry = {
-                "id": message_id,
+            message_record = {
+                "kind": "thought",
                 "ts": int(now),
                 "mood": parsed["mood"],
                 "thought": parsed["thought"],
                 "wonder": parsed["wonder"],
                 "source": source,
+                "length_mode": plan["length_mode"],
             }
-            history = [entry] + list(state.get("history", []))
+            entry_record = {
+                "id": 0,
+                "ts": int(now),
+                "mood": parsed["mood"],
+                "thought": parsed["thought"],
+                "wonder": parsed["wonder"],
+                "source": source,
+                "length_mode": plan["length_mode"],
+            }
+            if plan["thread_subject"]:
+                message_record["thread"] = plan["thread_subject"]
+                message_record["thread_phase"] = plan["thread_phase"]
+                entry_record["thread"] = plan["thread_subject"]
+                entry_record["thread_phase"] = plan["thread_phase"]
+            message_id = self.messages.append(message_record)
+            entry_record["id"] = message_id
+            history = [entry_record] + list(state.get("history", []))
             state["history"] = history[:MAX_HISTORY]
 
             utc_day = int(now // 86400)
@@ -1392,16 +1754,21 @@ class MoteEngine:
         if pixeljoy is not None:
             try:
                 with self._lock:
-                    companion_enabled = bool(self.config.get("companion_enabled", False))
+                    companion_enabled = bool(
+                        self.config.get("companion_enabled", False)
+                    )
                 pixeljoy.send_text(
                     parsed["thought"],
                     speaker="mote" if companion_enabled else "",
                 )
             except Exception as exc:  # noqa: BLE001
                 log(f"mote: pixeljoy notify failed: {exc}")
+        thread_log = ""
+        if plan["thread_subject"]:
+            thread_log = f" [thread {plan['thread_phase']}: {plan['thread_subject']}]"
         log(
-            f"mote: thought #{total} in {elapsed:.1f}s [{parsed['mood']}] ({source}) "
-            f"{parsed['thought'][:120]}"
+            f"mote: thought #{total} in {elapsed:.1f}s [{parsed['mood']}] "
+            f"({source}, {plan['length_mode']}){thread_log} {parsed['thought'][:120]}"
             + (f" (wonder: {parsed['wonder'][:60]})" if parsed["wonder"] else "")
         )
         return True

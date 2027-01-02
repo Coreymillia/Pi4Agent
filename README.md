@@ -384,6 +384,34 @@ model instead of Groq:
   + temperature/conditions shows bottom-left, active NWS alerts show in red,
   and weather/alerts are included in the thought prompt. Refresh defaults to
   30 minutes. US locations only.
+- **Thought threads & varied length** (settings → **Thought threads & varied length**, default **on**):
+  - Controls subject momentum without feeding prior thought text back to Qwen
+    (which caused verbatim echoing). A new thought may open a small subject
+    thread from the spark pool (or occasionally an old subject from memory) for
+    a weighted 1–4 thoughts: **35% one-off**, **30% two**, **20% three**,
+    **15% four**.
+  - Thread phases: **open** (notice the subject) → **hold** (stay, add a new
+    concrete detail, no repeated wording) → **drift** (let the subject lead to a
+    nearby association) → **release** (leave it behind for a fresh small thing;
+    used for 4-thought threads). After the final turn the thread clears.
+  - Feed/weather/distant-memory sources act as wildcards: they generate a
+    standalone source-based thought and pause any active thread for that turn.
+  - **Varied length:** each thought picks Brief (6–14 words, max 60 tokens;
+    30%), Normal (20–45 words, max 100 tokens; 50%), or Longer (45–65 words,
+    max 160 tokens; 20%). Threads disabled restores the original fixed 20–45
+    word, 100-token free-association behavior.
+  - **Never stuck:** subjects go on a 24-thought cooldown (`subject_last_used`,
+    capped at 120 subjects), threads hard-cap at 4 thoughts, and a cheap
+    content-word overlap check (>62% overlap with the last 4 thoughts) triggers
+    one retry with a fresh seed.
+  - **Returning old subjects:** when distant memory is enabled, a new thread has
+    a 10% chance to bring back a subject older than `distant_memory_min_age`
+    (minimum 24 thoughts old) with a “subject from long ago returns” opening —
+    a fresh angle, not a copied thought.
+  - State persists in `mote_state.json` (`active_thread`,
+    `subject_last_used`); history/archive entries include `thread`,
+    `thread_phase`, and `length_mode` for inspection. Settings meta shows the
+    active thread and progress. Config: `threads_enabled` (default `true`).
 - **Feed mix:** Wiki, Quotes, and NWS feed can each be toggled on/off with a
   per-source chance-per-thought percentage. Jokes are intentionally omitted.
 - **Distant memory** (settings → **Distant memory**): a separate per-thought
@@ -433,7 +461,7 @@ interval/screensaver, device_screen_enabled, scene, mood_hold_enabled,
 mood_hold, mood_hold_hours, message_storage_gb, weather_*, wiki_*, quotes_*,
 nws_feed_*, distant_memory_enabled, distant_memory_percent,
 distant_memory_min_age, trivia_enabled, trivia_bank_target,
-trivia_refill_below, trivia_storage_gb, pet_auto_walk, companion_enabled,
+trivia_refill_below, trivia_storage_gb, threads_enabled, pet_auto_walk, companion_enabled,
 companion_mode, companion_groq_model, companion_groq_api_key,
 companion_min_gap_seconds, companion_daily_cap, companion_low_quota_percent,
 companion_bubble_mode, pixeljoy_enabled, pixeljoy_repeat, pixeljoy_address,
@@ -442,8 +470,11 @@ pixeljoy_speed, bluetooth_enabled). Set `PI4AGENT_MOTE=0` to disable the backgro
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for
-Qwen 0.5B on the Pi 4 (~1000 chars, 100 max output tokens). At 4 CPU threads a
-thought takes about 30s; the default 90s pause gives the ~2 minute cadence.
+Qwen 0.5B on the Pi 4 (~1000 chars; 60/100/160 max output tokens for
+brief/normal/longer thoughts when threads are on, fixed 100 when off). At 4 CPU
+threads a thought takes about 30s; the default 90s pause gives the ~2 minute
+cadence. Thread mode stays compact by passing only a 2–4 word subject seed and
+phase directive, never previous thought text.
 
 ### 3.5" SPI touchscreen (ILI9486 + XPT2046)
 
