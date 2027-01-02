@@ -211,11 +211,18 @@ models from the UI restarts `llama-server` with the new GGUF.
   boop squish and face expressions (neutral, happy, curious, sleepy, surprised,
   cranky, sad) plus small emote bubbles (heart, ?, z, etc.). Pure ambient
   personality — no hunger/stat decay/death in this first pass.
-- **Auto walk:** on by default (`pet_auto_walk` config / Settings → Meadow pet);
-  Mote wanders on its own, pausing for boop/hop/sit/look and briefly yielding to
-  manual control. Press **LB** on the controller (or toggle **Auto walk** in
-  Settings) to turn it off and steer manually; the setting is shared with guest
-  pages and persists in `mote_config.json`.
+- **Auto walk & autonomous actions:** on by default (`pet_auto_walk` config /
+  Settings → Meadow pet → **Auto walk & actions**); Mote wanders on his own,
+  pausing briefly for actions, and does **self-initiated actions** every ~8–18s
+  (weighted look 40%, hop 30%, zoomies 20%, occasional sit 10%). Autonomous
+  actions and walking are server-side, so they continue with no keyboard/mouse
+  attached. Keyboard, controller, or guest web input temporarily overrides
+  movement/actions and postpones the next autonomous action; guest/local actions
+  mirror on all screens. Turn **Auto walk & actions** off (or press LB on a
+  connected controller) to stop autonomous behavior and steer manually.
+- **No time-of-day sleep face:** Mote no longer forces sleepy eyes just because
+  it is evening/night — the face follows mood (sleepy only for the actual sleep
+  schedule or sit action).
 - **Local controls:** HORI controller (Gamepad API) or keyboard:
   - Left stick / D-pad left-right or keyboard ←/→: walk (overrides auto walk)
   - D-pad Up / stick Up or ↑: hop

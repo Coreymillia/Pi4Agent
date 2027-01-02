@@ -822,3 +822,36 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   Multi-turn hold/drift/release verified in `/tmp/test_threads.py` (live
   probability will show multi-turn threads over time). Small follow-up
   `c401cf0` restores original spark-only selection when threads are off.
+
+### Auto walk re-enabled, autonomous pet actions, no night-sleep face
+
+- Diagnosis for "looks like he's sleeping just sitting there":
+  1. `mote_config.json` had `pet_auto_walk=False` (likely toggled off by LB or
+     Settings), so `PetController` returned `moving=False`.
+  2. `pet.js baseExpression()` forced `sleepy` whenever local time label was
+     `Night` (20:00–05:30); at 20:41 Mote had closed sleepy eyes even awake.
+- Fixes:
+  - Set `pet_auto_walk=True` live via `/api/mote/config` (persisted); default
+    already true. Mote now moving on his own; guest/keyboard/controller input
+    still overrides temporarily and delays next auto action.
+  - Added server-side autonomous actions to `app/pet.py`: every 8–18s when
+    auto-walk enabled and no manual source is active, `PetController` triggers
+    a self action with weights look 40/hop 30/zoomies 20/sit 10; increments
+    `seq`/`auto_actions`, sets `last_action`/`last_source="auto"`, pauses auto
+    walk for the action duration (look 3.5s, hop 0.7s, zoomies 1.8s, sit 7s),
+    then resumes walking. Manual moves delay next auto action by 4s; manual
+    actions reschedule next auto action 8–18s out. Enabling auto walk resets
+    schedule; disabling stops both movement and auto actions.
+  - Removed Night `sleepy` override in `pet.js baseExpression()`; sleepy remains
+    only for actual `.stage.sleeping` and `sit` action. Mood now drives the face
+    at night too.
+  - Settings label updated to **Auto walk & actions** with hint; meta line
+    updated; `pet.js?v=7`, `mote.js?v=23`.
+- Tests: `/tmp/test_pet.py` verifies auto-walk movement, manual override +
+  resume delay, autonomous look/zoomies actions, action pauses, boop scheduling
+  delay, toggle off/on behavior; all other test scripts pass.
+- Live verification: after deploy/restart and enabling `pet_auto_walk`, pet
+  state showed `auto_walk=True`, `moving=True` (direction -1 then +1),
+  `auto_actions` incremented with `zoomies` then `look` from source `auto`;
+  screenshot shows open awake eyes, no night-sleep face. Relaunched both Mote
+  windows with `pet.js?v=7` / `mote.js?v=23`.

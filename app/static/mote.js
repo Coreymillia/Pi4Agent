@@ -1275,7 +1275,7 @@
       }`,
     ];
     if (config.device_screen_enabled === false) lines.push('3.5" screen: ignored');
-    lines.push(`Auto walk: ${config.pet_auto_walk === false ? "off" : "on"}`);
+    lines.push(`Auto walk & actions: ${config.pet_auto_walk === false ? "off" : "on"}`);
     const guest = payload.guest;
     if (guest) {
       const active = Math.max(

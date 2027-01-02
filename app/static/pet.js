@@ -73,8 +73,6 @@
 
   function baseExpression() {
     if (els && els.stage && els.stage.classList.contains("sleeping")) return "sleepy";
-    const time = cfg.getTimeInfo ? cfg.getTimeInfo() : null;
-    if (time && time.label === "Night") return "sleepy";
     const mood = String((cfg.getMood && cfg.getMood()) || "").toLowerCase();
     if (/(crank|grump|irritat|annoy|angry)/.test(mood)) return "cranky";
     if (/(sad|melanchol|lonely|wistful|nostalgic)/.test(mood)) return "sad";
