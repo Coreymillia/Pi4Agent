@@ -1331,3 +1331,24 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
 - Tests: `/tmp/test_night.py` covers cleaning, prompt weather/alerts, mocked
   Qwen call, save/persist/rotate reuse, duplicate rejection, 100-item FIFO cap,
   MoteEngine payload integration; all tests pass.
+
+### MOTE: Quantum Odyssey description added to README
+
+- Added the full MOTE: Quantum Odyssey description (quantum portal, living AI
+  character, Meta visual discoveries, evolving quantum universe, core
+  philosophy) as a top-level README section above Screenshots, plus a mapping
+  section noting tonight's implementation and gaps.
+- Description notes / future ideas:
+  - Salvador Dali is implemented as the Meta image alternative (and Alternate
+    mode), though the original description didn't mention it.
+  - "Mysterious civilizations" is a noted gap: Story director seeds individual
+    characters/creatures, not civilizations/factions/societies yet.
+  - Alternate realities currently exist as main timelines, alternate versions,
+    and ghost branches/echoes, not separate fully playable storylines.
+  - Daily Meta image limit is local-calendar-day based (with awake-hours
+    scheduling), not a rolling 24h window.
+  - Story chat persists per session but sends last 8 turns + world card, not
+    unbounded chat history.
+  - README also documents extras implemented beyond the description: weekly
+    gallery/downloads/popup, sleep night messages + NWS alerts, Meadow
+    sky/weather/moon, PixelJoy, controller, guest app.

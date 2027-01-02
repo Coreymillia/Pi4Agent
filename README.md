@@ -23,6 +23,57 @@ It doesn't have a mission. It doesn't need to solve problems. It just keeps thin
 
 **Sometimes what it comes up with is interesting. Sometimes it's completely ridiculous. That's the point.**
 
+## MOTE: Quantum Odyssey
+
+**An endless AI-generated adventure through a strange and unpredictable quantum universe.**
+
+MOTE: Quantum Odyssey is an experimental AI-powered adventure that sends MOTE through a mysterious quantum portal into a universe governed by strange physical phenomena, impossible environments, and unpredictable realities.
+
+Once inside, MOTE becomes an explorer in a continuously evolving world. It encounters unusual creatures, mysterious civilizations, alternate realities, strange objects, and phenomena inspired by quantum physics. There is no predetermined storyline or fixed ending. Adventures develop dynamically as MOTE explores, discovers, and interacts with its surroundings.
+
+### A Living AI Character
+
+MOTE isn't simply narrating a story. It is the central character living inside it.
+
+Users can communicate directly with MOTE wherever its adventures take it. Ask questions, discuss discoveries, offer suggestions, or simply have a conversation. MOTE maintains its personality and stays in character, responding based on its current circumstances and experiences.
+
+Its world, discoveries, encounters, and important events are maintained through persistent memory, allowing adventures and conversations to continue across sessions.
+
+### AI-Generated Visual Discoveries
+
+When MOTE encounters strange creatures, unusual objects, or other interesting discoveries, it can generate original images using Meta AI image generation.
+
+Images are generated using a custom vector-sheet-inspired prompt system, giving MOTE a way to visually document the things it encounters during its travels. The current implementation uses DaliCam's exact **Vector Sheet** prompt as the default, with **Salvador Dali** available as an alternative style (and an Alternate mode that mixes mostly Vector Sheet with occasional Dali).
+
+A configurable daily image-generation limit controls how many images MOTE can create within a 24-hour period.
+
+### An Evolving Quantum Universe
+
+The adventure draws inspiration from real quantum physics concepts, including:
+
+- **Superposition:** Multiple possible versions of events and realities.
+- **Quantum Entanglement:** Strange connections between distant entities and locations.
+- **Quantum Tunneling:** Passing through seemingly impossible barriers.
+- **Probability:** Events and outcomes influenced by uncertainty.
+- **Alternate Realities:** Worlds and timelines that may differ from MOTE's own experiences.
+
+Scientific concepts provide the foundation for a much larger science-fiction universe where imagination can take over.
+
+### Core Philosophy
+
+MOTE: Quantum Odyssey is designed to be an ongoing experience rather than a traditional game with a beginning and an ending.
+
+MOTE explores, encounters things, develops experiences, remembers its adventures, and remains available for conversation.
+
+**The universe is unpredictable. MOTE is curious. And the adventure never really ends.**
+
+### How tonight's build maps to the Odyssey
+
+- **Implemented and live:** persistent Story mode with 12 quantum concepts, rotating narration, image-worthy creatures/objects/machines/places, an ongoing director with no fixed ending, story chat in character with a live world card, and persistence across restarts, mode switches, and power-down. Story mode pauses during games/sleep and resumes where it left off.
+- **Visual discoveries:** Meta image generation (`muse-image-2.0` default) with exact DaliCam Vector Sheet prompt + Salvador Dali alternate, 1–25 images/day (default 5) on a randomized awake-hours schedule, weekly WebUI **Gallery** (`/gallery`) with JPG/week ZIP downloads, and a local Mote header **Gallery** overlay + thumbnail popup. Guests never receive these images.
+- **Extra world features beyond this description:** ghost/alternate timelines and decision consequences, resolved mysteries, real-time Meadow sky/weather/moon, PixelJoy LED status, local sleep mode with a dark breathing-dot screen and Qwen-generated night messages (including NWS alert awareness), controller support, and the guest app.
+- **Future notes / slight gaps:** "mysterious civilizations" is not yet a dedicated world category (the director currently seeds individual characters/creatures, not societies/factions); alternate realities are recorded and echoed as timelines/ghost branches rather than fully separate playable storylines; the daily image quota resets on the local calendar day and schedules only awake hours rather than a rolling 24-hour window; story chat sends the latest 8 turns plus the compact world card rather than unlimited conversation history.
+
 ## Screenshots
 
 | Classic | Window Scene |
