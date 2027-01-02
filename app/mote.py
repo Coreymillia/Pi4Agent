@@ -238,6 +238,8 @@ DEFAULT_CONFIG = {
     "companion_groq_api_key": "",
     "companion_min_gap_seconds": 300,
     "companion_daily_cap": 300,
+    "companion_low_quota_percent": 25,
+    "companion_bubble_mode": "single",
 }
 
 DEFAULT_STATE = {
@@ -462,6 +464,7 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         ("trivia_refill_below", 0, 999),
         ("companion_min_gap_seconds", 30, 86400),
         ("companion_daily_cap", 1, 100000),
+        ("companion_low_quota_percent", 0, 90),
     ):
         if key in patch:
             try:
@@ -518,6 +521,11 @@ def normalize_config_patch(patch: dict, current: dict) -> dict:
         ):
             raise ValueError("companion_groq_model is not supported")
         updated["companion_groq_model"] = model
+    if "companion_bubble_mode" in patch:
+        bubble_mode = str(patch["companion_bubble_mode"] or "single").strip().lower()
+        if bubble_mode not in ("single", "double"):
+            raise ValueError("companion_bubble_mode must be single or double")
+        updated["companion_bubble_mode"] = bubble_mode
     if patch.get("companion_clear_groq_key"):
         updated["companion_groq_api_key"] = ""
     elif "companion_groq_api_key" in patch:

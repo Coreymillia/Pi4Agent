@@ -624,3 +624,54 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   cloud-only layouts across classic/window/meadow + guest layout.
 - Asset versions bumped: `mote.css?v=13`, `mote.js?v=17`, `guest.css?v=3`,
   `guest.js?v=12`, `companion.js?v=1`.
+
+### Companion pacing + single bubble layout
+
+- User feedback after first live pair test: wanted single full-width bubble
+  (labeled Mote or Groq, alternating) like normal mode, toggleable with the two
+  side-by-side bubbles; the 5-minute gap was meant only as local Qwen generation
+  time, so Groq should reply **immediately** after Mote while Groq quota is
+  ample, switching to timed division only when requests dip too low.
+- Investigation of pending first reply: live state showed local message #1
+  stored at 18:37:13 and old `next_at = last + 300s`; check at 18:41 left ~54s
+  on the flat timer. No Groq error/key issue (`key_configured=True`, quota
+  unused 0/271; user had set daily cap 271).
+- Backend pacing rewrite in `app/companion.py`:
+  - Removed flat per-turn `next_at = now + gap`; scheduling is computed
+    dynamically from quota + speaker.
+  - Pair mode above threshold: cloud gate = 0 → Groq replies after local reply
+    (2s worker poll + ~1s API). Local turn after Groq starts on next poll and
+    pays only Qwen's natural generation time.
+  - Capacity = min(daily_cap, sum model soft limits). Default low-quota
+    threshold 25% (`companion_low_quota_percent`, 0–90). Below/equal threshold,
+    Groq gate uses timed division: awake seconds until UTC reset (sleep-aware)
+    / remaining requests, floored by `companion_min_gap_seconds` (default 5m).
+    Local turns still generate; only Groq's reply is paced.
+  - Cloud-only mode always uses the low-quota min gap between Groq messages
+    (never hammers back-to-back without local).
+  - `pacing` payload added (mode immediate/quota/cloud_only/exhausted,
+    capacity/remaining/reserve/interval/next_at); UI status shows remaining,
+    threshold, and pacing mode; `next_at` payload computed dynamically (stale
+    persisted next_at no longer blocks).
+- Bubble layout setting `companion_bubble_mode` (`single` default, `double`):
+  - Added shared `.companion-shared` bubble inside scene (local + guest) with
+    speaker label Mote/Groq; single mode hides individual bubbles and shows
+    both Motes side by side below full-width bubble; double keeps previous
+    layout. Cloud bubble label changed Cloud Mote → Groq.
+  - `companion.js` renders both layouts, toggles stage classes
+    `companion-bubble-single/double`, labels shared bubble speaker and updates
+    only on new message id. Single mode works in cloud-only (centered Groq).
+- Settings: added Bubble layout and Timed division below % inputs; relabeled
+  min gap as low-quota min gap; updated hints/status/meta.
+- Tests: updated mocked unit + worker tests for immediate pair replies, ample
+  vs low-quota gate, cloud-only min gap, threshold clamp, bubble-mode config;
+  headless Chromium screenshots verified single/double layouts in all scenes,
+  3.5"/HDMI, guest, cloud-only. Bumped `mote.css?v=14`, `mote.js?v=18`,
+  `companion.js?v=2`; guest HTML bumped to new CSS/companion versions.
+
+- Live verification after deploy (Pi, Qwen3.8 27B selected for Groq, single
+  bubble, sleep off, cap 271): old timer had already produced cloud reply #2 at
+  18:42:13 before deploy (39/270 quota used reported by headers). After restart
+  local #3 generated at 18:46:15 and Groq #4 replied at 18:46:18 — **3 seconds**
+  once Mote's reply existed; next speaker local with `next_at=0`, pacing mode
+  `immediate`. Live single-bubble layout verified on SPI + HDMI.

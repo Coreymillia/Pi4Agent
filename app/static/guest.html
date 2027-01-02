@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#05070b">
   <title>Mote Guest</title>
-  <link rel="stylesheet" href="/mote.css?v=13">
+  <link rel="stylesheet" href="/mote.css?v=14">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -55,6 +55,10 @@
     </div>
 
     <div class="scene" id="scene">
+      <div id="companion-shared" class="companion-shared" aria-live="polite">
+        <div id="companion-shared-name" class="companion-shared-name">Mote</div>
+        <div id="companion-shared-text" class="companion-shared-text"></div>
+      </div>
       <div class="presence presence-local">
         <div class="mote-wrap" aria-hidden="true">
           <div class="glow" id="glow"></div>
@@ -85,7 +89,7 @@
           </div>
         </div>
         <div class="thought-area">
-          <div class="companion-name companion-name-cloud">Cloud Mote</div>
+          <div class="companion-name companion-name-cloud">Groq</div>
           <div id="companion-cloud-text" class="thought companion-text"></div>
         </div>
       </div>
@@ -190,7 +194,7 @@
   <script src="/trivia.js?v=2"></script>
   <script src="/tetris.js?v=7"></script>
   <script src="/pet.js?v=5"></script>
-  <script src="/companion.js?v=1"></script>
+  <script src="/companion.js?v=2"></script>
   <script src="/guest.js?v=12"></script>
 </body>
 </html>

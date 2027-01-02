@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=13">
+  <link rel="stylesheet" href="/mote.css?v=14">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -59,6 +59,10 @@
     </div>
 
     <div class="scene" id="scene">
+      <div id="companion-shared" class="companion-shared" aria-live="polite">
+        <div id="companion-shared-name" class="companion-shared-name">Mote</div>
+        <div id="companion-shared-text" class="companion-shared-text"></div>
+      </div>
       <div class="presence presence-local">
         <div class="mote-wrap" aria-hidden="true">
           <div class="glow" id="glow"></div>
@@ -89,7 +93,7 @@
           </div>
         </div>
         <div class="thought-area">
-          <div class="companion-name companion-name-cloud">Cloud Mote</div>
+          <div class="companion-name companion-name-cloud">Groq</div>
           <div id="companion-cloud-text" class="thought companion-text"></div>
         </div>
       </div>
@@ -266,6 +270,13 @@
           </select>
         </label>
         <label class="row">
+          <span>Bubble layout</span>
+          <select id="cfg-companion-bubble-mode">
+            <option value="single">Single bubble (alternating)</option>
+            <option value="double">Two bubbles (side by side)</option>
+          </select>
+        </label>
+        <label class="row">
           <span>Groq model</span>
           <select id="cfg-companion-model">
             <option value="openai/gpt-oss-20b">GPT-OSS 20B</option>
@@ -282,7 +293,7 @@
           <input id="cfg-companion-clear-key" type="checkbox">
         </label>
         <label class="row">
-          <span>Minimum gap</span>
+          <span>Low-quota min gap</span>
           <select id="cfg-companion-gap">
             <option value="60">1 minute</option>
             <option value="180">3 minutes</option>
@@ -296,7 +307,11 @@
           <span>Daily request cap</span>
           <span class="inline-control"><input id="cfg-companion-daily-cap" type="number" min="1" max="100000" step="10" value="300"> requests</span>
         </label>
-        <p class="hint">Strictly turn-based: Groq never sends another request until local Mote has replied, and local Mote waits for Cloud Mote. Failover uses 3 Groq models (switch at 90/day each). The minimum gap and daily cap are ceilings, not targets; unused requests are never spent to catch up.</p>
+        <label class="row">
+          <span>Timed division below</span>
+          <span class="inline-control"><input id="cfg-companion-low-quota" type="number" min="0" max="90" step="5" value="25"> % quota left</span>
+        </label>
+        <p class="hint">While quota is above the threshold, Groq replies immediately after Mote's reply. Below it, Groq replies switch to timed division across the remaining awake time until reset (never faster than the low-quota min gap). Cloud-only mode always uses the low-quota min gap. Strict turn-taking still applies: Groq never sends another request until local Mote has replied, and the daily cap is a ceiling, not a target.</p>
         <p id="companion-status" class="hint hidden"></p>
 
         <div class="section-title">Weather (NWS)</div>
@@ -432,7 +447,7 @@
   <script src="/trivia.js?v=2"></script>
   <script src="/tetris.js?v=7"></script>
   <script src="/pet.js?v=5"></script>
-  <script src="/companion.js?v=1"></script>
-  <script src="/mote.js?v=17"></script>
+  <script src="/companion.js?v=2"></script>
+  <script src="/mote.js?v=18"></script>
 </body>
 </html>

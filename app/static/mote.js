@@ -67,11 +67,13 @@
     cfgTriviaStorageGb: $("cfg-trivia-storage-gb"),
     cfgCompanionEnabled: $("cfg-companion-enabled"),
     cfgCompanionMode: $("cfg-companion-mode"),
+    cfgCompanionBubbleMode: $("cfg-companion-bubble-mode"),
     cfgCompanionModel: $("cfg-companion-model"),
     cfgCompanionKey: $("cfg-companion-key"),
     cfgCompanionClearKey: $("cfg-companion-clear-key"),
     cfgCompanionGap: $("cfg-companion-gap"),
     cfgCompanionDailyCap: $("cfg-companion-daily-cap"),
+    cfgCompanionLowQuota: $("cfg-companion-low-quota"),
     companionStatus: $("companion-status"),
     readChatBtn: $("read-chat-btn"),
     readerOverlay: $("reader-overlay"),
@@ -911,6 +913,26 @@
     }
   }
 
+  function formatPacingInterval(seconds) {
+    const value = Math.max(1, Math.round(Number(seconds) || 0));
+    if (value >= 3600) return `${(value / 3600).toFixed(1)}h`;
+    if (value >= 60) return `${Math.round(value / 60)}m`;
+    return `${value}s`;
+  }
+
+  function companionPacingLabel(comp) {
+    const pacing = (comp && comp.pacing) || {};
+    if (pacing.mode === "exhausted") return "quota exhausted until reset";
+    if (pacing.mode === "immediate") return "Groq replies immediately";
+    if (pacing.mode === "quota") {
+      return `quota pacing: Groq every ${formatPacingInterval(pacing.interval_seconds)}`;
+    }
+    if (pacing.mode === "cloud_only") {
+      return `cloud-only pacing: every ${formatPacingInterval(pacing.interval_seconds || comp.min_gap_seconds || 300)}`;
+    }
+    return "";
+  }
+
   function updateCompanionStatus(payload) {
     if (!payload || !els.companionStatus) return;
     const config = payload.config || {};
@@ -920,19 +942,23 @@
       return;
     }
     const quota = comp.quota || {};
+    const pacing = comp.pacing || {};
     const parts = [
       comp.mode === "cloud" ? "Cloud only" : "Local + Cloud",
       comp.key_configured ? "Groq key saved" : "Groq key missing",
       `Groq today ${Number(quota.used_total) || 0}/${Number(comp.daily_cap) || 300}`,
     ];
+    const pace = companionPacingLabel(comp);
+    if (pace) parts.push(pace);
+    if (pacing.remaining != null) {
+      parts.push(`${Number(pacing.remaining) || 0} left / threshold ${Number(pacing.reserve) || 0}`);
+    }
     if (comp.thinking_speaker) {
-      parts.push(
-        `thinking: ${comp.thinking_speaker === "cloud" ? "Cloud Mote" : "Mote"}`
-      );
+      parts.push(`thinking: ${comp.thinking_speaker === "cloud" ? "Groq" : "Mote"}`);
     } else if (Number(comp.next_at) > Date.now() / 1000) {
       const mins = Math.max(1, Math.ceil((Number(comp.next_at) - Date.now() / 1000) / 60));
       parts.push(
-        `next: ${comp.next_speaker === "cloud" ? "Cloud Mote" : "Mote"} in ${mins}m`
+        `next: ${comp.next_speaker === "cloud" ? "Groq" : "Mote"} in ${formatPacingInterval(mins * 60)}`
       );
     }
     if (comp.last_error) parts.push(comp.last_error);
@@ -1004,9 +1030,10 @@
         else if (companionState.last_error) compStatus = companionState.last_error;
         else compStatus = "ready";
       }
+      const pace = enabled ? companionPacingLabel(companionState) : "";
       lines.push(
         `Cloud companion: ${enabled ? (companionState.mode === "cloud" ? "cloud only" : "local + cloud") : "off"} · Groq ${Number(quota.used_total) || 0}/${Number(companionState.daily_cap) || 300} today` +
-          (enabled ? ` · ${compStatus}` : "")
+          (enabled ? ` · ${compStatus}${pace ? ` · ${pace}` : ""}` : "")
       );
     }
     const trivia = payload.trivia;
@@ -1089,6 +1116,8 @@
     els.cfgInterval.value = String(interval);
     els.cfgCompanionEnabled.checked = Boolean(config.companion_enabled);
     els.cfgCompanionMode.value = config.companion_mode === "cloud" ? "cloud" : "pair";
+    els.cfgCompanionBubbleMode.value =
+      config.companion_bubble_mode === "double" ? "double" : "single";
     els.cfgCompanionModel.value = config.companion_groq_model || "openai/gpt-oss-20b";
     els.cfgCompanionKey.value = "";
     els.cfgCompanionKey.placeholder = config.companion_groq_key_configured
@@ -1099,6 +1128,11 @@
     ensureCompanionGapOption(compGap);
     els.cfgCompanionGap.value = String(compGap);
     els.cfgCompanionDailyCap.value = String(Number(config.companion_daily_cap) || 300);
+    const lowQuota =
+      config.companion_low_quota_percent != null
+        ? Number(config.companion_low_quota_percent)
+        : 25;
+    els.cfgCompanionLowQuota.value = String(lowQuota);
     els.settingsOverlay.classList.remove("hidden");
     updateSettingsMeta(motePayload);
     updateCompanionStatus(motePayload);
@@ -1141,11 +1175,14 @@
         trivia_storage_gb: Number(els.cfgTriviaStorageGb.value) || 1,
         companion_enabled: els.cfgCompanionEnabled.checked,
         companion_mode: els.cfgCompanionMode.value || "pair",
+        companion_bubble_mode: els.cfgCompanionBubbleMode.value || "single",
         companion_groq_model: els.cfgCompanionModel.value || "openai/gpt-oss-20b",
         companion_min_gap_seconds: Number(els.cfgCompanionGap.value) || 300,
         companion_daily_cap: Number(els.cfgCompanionDailyCap.value) || 300,
         companion_clear_groq_key: els.cfgCompanionClearKey.checked,
       };
+      const lowQuotaRaw = Number(els.cfgCompanionLowQuota.value);
+      body.companion_low_quota_percent = Number.isFinite(lowQuotaRaw) ? lowQuotaRaw : 25;
       const companionKey = els.cfgCompanionKey.value.trim();
       if (companionKey) body.companion_groq_api_key = companionKey;
       const res = await fetch("/api/mote/config", {

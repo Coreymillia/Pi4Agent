@@ -61,6 +61,8 @@ GROQ_MODEL_DAILY_LIMIT = 100
 GROQ_MODEL_SOFT_LIMIT = 90
 DEFAULT_DAILY_CAP = 300
 DEFAULT_MIN_GAP_SECONDS = 300
+DEFAULT_LOW_QUOTA_PERCENT = 25
+DEFAULT_BUBBLE_MODE = "single"
 MIN_GAP_SECONDS = 30
 MAX_GAP_SECONDS = 86400
 MAX_COMPANION_MESSAGES = 24
@@ -491,6 +493,103 @@ class CompanionService:
         last_speaker = messages[-1].get("speaker")
         return "local" if last_speaker == "cloud" else "cloud"
 
+    @staticmethod
+    def _config_int(config: dict, key: str, default: int, low: int, high: int) -> int:
+        try:
+            value = int(config.get(key, default))
+        except (TypeError, ValueError):
+            value = default
+        return max(low, min(value, high))
+
+    @staticmethod
+    def _awake_seconds_between(config: dict, start: float, end: float) -> float:
+        """Approximate awake seconds in [start, end), honoring Mote's sleep window."""
+        if end <= start:
+            return 0.0
+        if not config.get("sleep_enabled", False):
+            return float(end - start)
+        total = 0.0
+        cursor = float(start)
+        step = 300.0
+        while cursor < end:
+            chunk = min(step, end - cursor)
+            if not is_sleeping(config, cursor + chunk / 2.0):
+                total += chunk
+            cursor += chunk
+        return total
+
+    def _pacing_locked(self, config: dict, now: float) -> dict:
+        """Describe Groq request pacing relative to remaining day capacity.
+
+        Above the reserve threshold pair mode replies immediately after Mote.
+        At/below the threshold, Groq replies are spread across the remaining
+        awake time until the UTC daily reset (never faster than the configured
+        low-quota minimum gap). Cloud-only mode always uses the minimum gap.
+        """
+        self._tick_quota_locked(now)
+        cap = self._config_int(config, "companion_daily_cap", DEFAULT_DAILY_CAP, 1, 100000)
+        min_gap = self._config_int(
+            config, "companion_min_gap_seconds", DEFAULT_MIN_GAP_SECONDS,
+            MIN_GAP_SECONDS, MAX_GAP_SECONDS,
+        )
+        low_pct = self._config_int(
+            config, "companion_low_quota_percent", DEFAULT_LOW_QUOTA_PERCENT, 0, 90
+        )
+        sum_limits = sum(self._model_effective_limit_locked(m) for m in GROQ_MODEL_IDS)
+        capacity = max(1, min(cap, sum_limits))
+        used_total = self._total_used_locked()
+        remaining = max(0, capacity - used_total)
+        reserve = int(round(capacity * low_pct / 100.0))
+        low_quota = remaining <= reserve
+        reset_at = self._next_reset_hint_locked(now)
+        division = 0.0
+        awake_to_reset = 0.0
+        if low_quota and remaining > 0:
+            awake_to_reset = self._awake_seconds_between(config, now, float(reset_at))
+            if awake_to_reset > 0:
+                division = awake_to_reset / float(remaining)
+            else:
+                division = float(MAX_GAP_SECONDS)
+        spacing = max(float(min_gap), division) if low_quota else 0.0
+        mode = str(config.get("companion_mode") or "pair")
+        if low_quota:
+            pacing_mode = "quota"
+            interval = int(round(spacing))
+        elif mode == "cloud":
+            pacing_mode = "cloud_only"
+            interval = min_gap
+        else:
+            pacing_mode = "immediate"
+            interval = 0
+        return {
+            "mode": pacing_mode,
+            "capacity": capacity,
+            "remaining": remaining,
+            "reserve": reserve,
+            "low_quota": low_quota,
+            "low_quota_percent": low_pct,
+            "interval_seconds": interval,
+            "min_gap_seconds": min_gap,
+            "seconds_to_reset": max(0, int(reset_at - now)),
+        }
+
+    def _cloud_gate_until_locked(self, config: dict, now: float) -> int:
+        if self._next_speaker_locked(config) != "cloud":
+            return 0
+        pacing = self._pacing_locked(config, now)
+        last_groq = int(self.state.get("last_groq_at") or 0)
+        mode = str(config.get("companion_mode") or "pair")
+        if mode == "cloud":
+            interval = pacing["min_gap_seconds"]
+            if pacing.get("low_quota"):
+                interval = max(interval, pacing["interval_seconds"])
+            return last_groq + interval if last_groq > 0 else 0
+        if not pacing.get("low_quota"):
+            # Ample quota: Groq answers immediately after Mote's reply.
+            return 0
+        interval = max(pacing["min_gap_seconds"], pacing["interval_seconds"])
+        return last_groq + interval if last_groq > 0 else 0
+
     def _set_error_locked(self, message: str, retry_seconds: float = 0) -> None:
         previous = str(self.state.get("last_error") or "")
         self.state["last_error"] = message
@@ -511,12 +610,9 @@ class CompanionService:
         entry = {"id": mid, "ts": int(now), "speaker": speaker, "text": text}
         messages.append(entry)
         self.state["messages"] = messages[-MAX_COMPANION_MESSAGES:]
-        try:
-            gap = int(config.get("companion_min_gap_seconds", DEFAULT_MIN_GAP_SECONDS))
-        except (TypeError, ValueError):
-            gap = DEFAULT_MIN_GAP_SECONDS
-        gap = max(MIN_GAP_SECONDS, min(gap, MAX_GAP_SECONDS))
-        self.state["next_at"] = int(now + gap)
+        # Scheduling is computed dynamically from quota pacing in state_payload
+        # and the worker loop; do not bake in a fixed delay here.
+        self.state["next_at"] = 0
         self.state["retry_after"] = 0
         self.state["last_error"] = ""
         self.state["last_message_at"] = int(now)
@@ -618,13 +714,31 @@ class CompanionService:
             quota_available, quota_reason = (True, "")
             if enabled:
                 quota_available, quota_reason = self._quota_status_locked(config, now)
+            pacing = self._pacing_locked(config, now)
+            if enabled and not quota_available:
+                pacing["mode"] = "exhausted"
+                pacing["low_quota"] = True
+                pacing["interval_seconds"] = 0
+            next_at = 0
+            if enabled and quota_available:
+                gate_until = (
+                    self._cloud_gate_until_locked(config, now)
+                    if next_speaker == "cloud"
+                    else 0
+                )
+                next_at = max(gate_until, int(state.get("retry_after") or 0))
+            pacing["next_at"] = int(next_at)
             used_total = self._total_used_locked()
             preferred = str(config.get("companion_groq_model") or DEFAULT_GROQ_MODEL)
             if preferred not in GROQ_MODEL_BY_ID:
                 preferred = DEFAULT_GROQ_MODEL
+            bubble_mode = str(config.get("companion_bubble_mode") or DEFAULT_BUBBLE_MODE)
+            if bubble_mode not in ("single", "double"):
+                bubble_mode = DEFAULT_BUBBLE_MODE
             return {
                 "enabled": enabled,
                 "mode": mode,
+                "bubble_mode": bubble_mode,
                 "model": preferred,
                 "model_label": GROQ_MODEL_BY_ID[preferred]["label"],
                 "min_gap_seconds": max(
@@ -634,6 +748,9 @@ class CompanionService:
                         MAX_GAP_SECONDS,
                     ),
                 ),
+                "low_quota_percent": self._config_int(
+                    config, "companion_low_quota_percent", DEFAULT_LOW_QUOTA_PERCENT, 0, 90
+                ),
                 "daily_cap": cap,
                 "key_configured": key_configured,
                 "thinking_speaker": thinking,
@@ -641,11 +758,12 @@ class CompanionService:
                 "next_speaker": next_speaker,
                 "active_speaker": active_speaker,
                 "messages": messages,
-                "next_at": int(state.get("next_at") or 0),
+                "next_at": int(next_at),
                 "last_message_at": int(state.get("last_message_at") or 0),
                 "last_groq_at": int(state.get("last_groq_at") or 0),
                 "last_error": str(state.get("last_error") or ""),
                 "last_model": str(state.get("last_model") or ""),
+                "pacing": pacing,
                 "quota": {
                     "day_key": str(state.get("day_key") or ""),
                     "used_total": used_total,
@@ -696,7 +814,11 @@ class CompanionService:
                     if not quota_ok:
                         self._set_error_locked(quota_reason, 0)
                     speaker = self._next_speaker_locked(config)
-                    next_at = float(self.state.get("next_at") or 0)
+                    gate_until = (
+                        float(self._cloud_gate_until_locked(config, now))
+                        if quota_ok and speaker == "cloud"
+                        else 0.0
+                    )
                     retry_after = float(self.state.get("retry_after") or 0)
                     thinking = self._thinking_speaker
                 if not quota_ok:
@@ -706,8 +828,9 @@ class CompanionService:
                 if thinking:
                     self._wait(2.0)
                     continue
-                if now < retry_after or now < next_at:
-                    wait_seconds = min(5.0, max(0.1, max(retry_after, next_at) - now))
+                gate_limit = max(retry_after, gate_until)
+                if now < gate_limit:
+                    wait_seconds = min(5.0, max(0.1, gate_limit - now))
                     self._wait(wait_seconds)
                     continue
 

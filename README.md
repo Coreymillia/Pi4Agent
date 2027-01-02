@@ -237,22 +237,35 @@ Mote can optionally be joined by a second, violet **Cloud Mote** in a dedicated
 side-by-side chat layout. It is **off by default** — no Groq calls, API key
 needed, or second Mote appear until enabled in **Settings → Cloud companion**.
 
-- **Pair mode (default when enabled):** local Qwen Mote starts, then Cloud Mote
-  replies, alternating messages. Each Mote has its own bubble above it, and the
-  currently speaking/thinking side is highlighted. The layout appears in every
-  scene (Original, Window, Meadow) and is mirrored on `/guest`.
+- **Pair mode (default when enabled):** local Qwen Mote starts, then Groq
+  replies, alternating messages. The layout appears in every scene (Original,
+  Window, Meadow) and is mirrored on `/guest`.
+- **Bubble layout (setting):**
+  - **Single bubble (default):** one full-width bubble above the two Motes,
+    labeled **Mote** or **Groq** for each alternating reply. This gives every
+    reply the same wide window as normal Mote mode.
+  - **Two bubbles:** side-by-side Mote / Groq bubbles above each Mote.
 - **Strict turn-taking:** Groq is never called again until the local Mote has
-  produced and stored its reply; local Qwen is not prompted again until Cloud
-  Mote has replied. If local generation fails, the turn stays with local and no
-  Groq request is spent. One request in flight at a time; active games/sleep
-  pause the conversation.
+  produced and stored its reply; local Qwen is not prompted again until Groq has
+  replied. If local generation fails, the turn stays with local and no Groq
+  request is spent. One request in flight at a time; active games/sleep pause
+  the conversation.
 - **Cloud only mode:** Groq speaks alone without local Qwen (for demo/testing
-  without the slow local generation). In this mode the local Mote column and
-  pet controls are hidden.
-- **Pacing is a ceiling, not a target:** turns are separated by a configurable
-  **minimum gap** (default **5 minutes**). Unused requests are never spent to
-  “catch up” before sleep; if enabled at 7pm with a 1am sleep time, it simply
-  runs at the configured pace and stops at sleep.
+  without the slow local generation). In this mode the local Mote and pet
+  controls are hidden, and the low-quota min gap always paces Groq.
+- **Quota-aware pacing:**
+  - While remaining Groq/day capacity is **above the timed-division threshold**
+    (default **25%** of effective capacity), **Groq replies immediately after
+    Mote** — no fixed 5-minute wait (local Qwen's own generation time is the
+    only delay before Mote's message appears).
+  - Once remaining capacity drops to/below that threshold, Groq replies switch
+    to **timed division** across the remaining awake time until the UTC daily
+    reset (honoring the sleep schedule), never faster than the **low-quota min
+    gap** (default 5 minutes). Local Mote can still generate its next reply;
+    only Groq's response is held to the paced slot.
+  - The daily cap and minimum gap are ceilings, not targets: unused requests
+    are never spent to catch up. Live status shows quota remaining, threshold,
+    and whether pacing is immediate or timed.
 - **Groq quota / failover:** shares DaliCam AutoBot's rules — 3 models
   (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`), 100/day
   each with a **90/model switch cap**, total daily cap default **300** (UTC day
@@ -260,17 +273,21 @@ needed, or second Mote appear until enabled in **Settings → Cloud companion**.
   `data/companion_state.json`. The stored API key is never returned by state
   APIs; `GROQ_API_KEY` in the environment works as a fallback.
 - **Settings → Cloud companion:** enable toggle, mode (`Local + Cloud` /
-  `Cloud only`), Groq model selector, API key (leave blank to keep saved key,
-  or use **Remove saved key**), minimum gap, daily request cap, and live status
-  (key saved/missing, Groq used/cap today, thinking/next turn, last error).
+  `Cloud only`), bubble layout (`Single` / `Two bubbles`), Groq model selector,
+  API key (leave blank to keep saved key, or use **Remove saved key**),
+  low-quota min gap, daily request cap, timed-division threshold %, and live
+  status (key saved/missing, Groq used/cap today, pacing, thinking/next turn,
+  last error).
 - **Prompts:** local Qwen gets a compact 1–2 sentence conversational prompt
-  with Mote's mood/weather and the last few lines; Cloud Mote uses a companion
-  voice prompt with the recent transcript. Messages are stored in
+  with Mote's mood/weather and the last few lines; Groq uses a companion voice
+  prompt with the recent transcript. Messages are stored in
   `data/companion_state.json` (last 24) and shown on local + guest screens.
 - Config keys: `companion_enabled` (default `false`), `companion_mode`
-  (`pair`/`cloud`), `companion_groq_model`, `companion_groq_api_key`,
-  `companion_min_gap_seconds` (default `300`, clamp 30–86400),
-  `companion_daily_cap` (default `300`). While the companion is enabled it owns
+  (`pair`/`cloud`), `companion_bubble_mode` (`single`/`double`, default
+  `single`), `companion_groq_model`, `companion_groq_api_key`,
+  `companion_min_gap_seconds` (low-quota floor, default `300`, clamp 30–86400),
+  `companion_daily_cap` (default `300`), `companion_low_quota_percent`
+  (default `25`, clamp 0–90). While the companion is enabled it owns
   conversation turns instead of the solo thought loop.
 
 ## Mote (autonomous presence) — `/mote`
@@ -349,7 +366,8 @@ nws_feed_*, distant_memory_enabled, distant_memory_percent,
 distant_memory_min_age, trivia_enabled, trivia_bank_target,
 trivia_refill_below, trivia_storage_gb, pet_auto_walk, companion_enabled,
 companion_mode, companion_groq_model, companion_groq_api_key,
-companion_min_gap_seconds, companion_daily_cap). Set `PI4AGENT_MOTE=0` to disable the background
+companion_min_gap_seconds, companion_daily_cap, companion_low_quota_percent,
+companion_bubble_mode). Set `PI4AGENT_MOTE=0` to disable the background
 loop, or `PI4AGENT_MOTE_STATE_DIR` to move the state files.
 
 The thought prompt uses a compact few-shot version of Mote's voice tuned for

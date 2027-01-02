@@ -914,6 +914,7 @@ class Pi4AgentHandler(BaseHTTPRequestHandler):
             companion_payload = {
                 "enabled": bool(companion.get("enabled")),
                 "mode": companion.get("mode", "pair"),
+                "bubble_mode": companion.get("bubble_mode", "single"),
                 "messages": guest_messages,
                 "thinking_speaker": companion.get("thinking_speaker", ""),
                 "thinking": bool(companion.get("thinking")),
