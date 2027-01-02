@@ -437,7 +437,9 @@ html, body {
   animation: sleep-breathe 7s ease-in-out infinite;
 }
 
-.stage.sleeping {
+.stage.sleeping,
+.stage.scene-meadow.sleeping,
+.stage.scene-window.sleeping {
   background: #010203;
   cursor: default;
 }

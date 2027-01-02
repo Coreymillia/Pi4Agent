@@ -65,6 +65,10 @@ _BAD_MARKERS = (
     "end of the road",
     "last night",
 )
+_BAD_PREFIX = re.compile(
+    r"^(?:softly\s+|gently\s+)?(?:touch|close your eyes|breathe|wake up|look at|listen to|open your|take a deep)\b",
+    re.IGNORECASE,
+)
 
 
 def _word_set(text: str) -> set[str]:
@@ -86,6 +90,8 @@ def clean_night_message(text: str) -> str:
         return ""
     low = raw.lower()
     if any(marker in low for marker in _BAD_MARKERS):
+        return ""
+    if _BAD_PREFIX.match(raw):
         return ""
     # Keep the first complete sentence (or first sentence with punctuation added).
     parts = re.split(r"(?<=[.!?])\s+", raw)
@@ -241,6 +247,7 @@ class NightMessageService:
             "You are Mote, a quiet presence resting on a small screen in a dark room while someone sleeps. "
             "Write ONE gentle, pleasant nighttime message for the sleep screen. Use 8 to 18 words, one complete sentence ending with a period. "
             "Plain ASCII only: no quotes, emojis, markdown, questions, lists, or instructions. Keep it calm, warm, alive, and softly poetic about night, stars, the quiet meadow, rest, or gentle weather. "
+            "Write a gentle observation or wish, not a command or instruction. Do not mention body parts or hands. "
             "Do not mention death, dying, farewells, 'rest in peace', sleeping forever, loneliness, or anything eerie or sad. "
             "Never mention AI, models, prompts, or rules. Do not repeat any recent message.",
             f"Local time: {time_text}. Weather: {weather_text}.",

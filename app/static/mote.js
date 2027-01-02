@@ -408,7 +408,7 @@
     if (sleepingState === null || sleeping !== sleepingState) {
       sleepingState = sleeping;
       els.stage.classList.toggle("sleeping", sleeping);
-      els.sleepLayerToggle(sleeping);
+      els_sleepLayerToggle(sleeping);
       if (sleeping) {
         stopPlayback();
         hidePlayStatus();
