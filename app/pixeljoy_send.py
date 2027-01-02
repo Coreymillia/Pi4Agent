@@ -568,7 +568,7 @@ async def run_live(live_file: str, parent_pid: int, timeout: float) -> int:
             address = str(state.get("address", "")).strip() or None
             model_pid = str(state.get("model", "")).strip() or None
             color = str(state.get("color", "red"))
-            speaker = normalize_speaker(str(state.get("speaker", "mote")))
+            speaker = normalize_speaker(str(state.get("speaker", "")))
             repeat = bool(state.get("repeat", False))
             try:
                 font_height = int(state.get("font_height", 10))

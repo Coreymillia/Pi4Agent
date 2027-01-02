@@ -330,10 +330,11 @@ works.
     controllers still work). Turning Bluetooth on restarts PixelJoy if enabled.
 - **Content + speaker icons:** the panel shows the latest Mote thought and,
   when the Cloud Companion is enabled, the latest local/Groq companion message.
-  Each message is wrapped with a custom pixel icon at the beginning and end:
-  a round **Mote** face for Mote/thoughts and a **Groq** cloud for Groq
-  companion replies. Long messages are split into panel-sized chunks (reserving
-  room for the icons and seam spacer) on the live BLE connection; chunks are
+  **In companion mode** each message chunk is wrapped with a custom pixel icon:
+  a round **Mote** face for Mote/local companion lines and a **Groq** cloud for
+  Groq companion replies. **In Qwen-only mode (companion off) the icons are
+  omitted.** Long messages are split into panel-sized chunks (reserving room
+  for icons + seam spacer when active) on the live BLE connection; chunks are
   sent once per new message by default (or looped when Repeat is on). Minimum
   visible length is ~99 text chars per chunk on non-600 panels. A blank spacer
   glyph keeps the scroll seam clean. Mote/companion updates replace the live

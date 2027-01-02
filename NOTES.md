@@ -751,3 +751,22 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
 - Tests: updated `/tmp/test_pixeljoy.py` for speaker/repeat live state, replay
   trigger increments, icon glyph rendering/prefix/suffix in mixed mode, config
   repeat normalization; all companion/worker/PixelJoy tests pass.
+
+### Qwen-only mode omits PixelJoy speaker icons
+
+- User reported icons appearing at odd places (chunk boundaries) and asked to
+  omit them in Qwen-only mode, keeping them for companion mode for a later
+  investigation (cause: icons wrap every chunk; a long message split into
+  chunks puts icons between chunks).
+- PixelJoy service `normalize_speaker` now returns empty for unknown/empty;
+  `_write_live` and `state_payload` force empty speaker unless
+  `companion_enabled`; `_latest_message` returns speaker `mote` only in
+  companion mode, otherwise empty; `test_text`/`replay` follow the same rule.
+  MoteEngine thought hook passes `speaker=""` when companion is off (companion
+  local still `mote`, cloud `groq`). Helper already treats empty speaker as no
+  icons and defaults missing `speaker` to empty.
+- Settings hint updated: icons in companion mode only. Bumped `mote.js?v=21`
+  (HTML cache bust).
+- Tests extended: Qwen-only thought sets live `speaker=""` despite caller
+  speaker; latest-message recovery omits speaker when companion off; companion
+  speaker restored when enabled; all PixelJoy/companion/worker tests pass.

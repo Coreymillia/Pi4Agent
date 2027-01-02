@@ -80,7 +80,9 @@ def normalize_speaker(value: str) -> str:
     raw = str(value or "").strip().lower()
     if raw in ("groq", "cloud"):
         return "groq"
-    return "mote"
+    if raw in ("mote", "local", "thought"):
+        return "mote"
+    return ""
 
 
 class PixelJoyService:
@@ -102,7 +104,7 @@ class PixelJoyService:
         self._log_handle = None
         self._suspended = False
         self._last_text = ""
-        self._last_speaker = "mote"
+        self._last_speaker = ""
         self._trigger = 0
         self._last_error = ""
         self._last_scan: list[dict] = []
@@ -233,6 +235,8 @@ class PixelJoyService:
 
     def _latest_message(self, config: dict) -> tuple[str, str]:
         candidates: list[tuple[int, str, str]] = []
+        companion_enabled = bool(config.get("companion_enabled", False))
+        mote_speaker = "mote" if companion_enabled else ""
         mote = getattr(self.manager, "mote", None)
         if mote is not None:
             try:
@@ -244,7 +248,7 @@ class PixelJoyService:
                             (
                                 int(entry.get("ts") or 0),
                                 str(entry.get("thought") or "").strip(),
-                                "mote",
+                                mote_speaker,
                             )
                         )
             except Exception:  # noqa: BLE001
@@ -270,7 +274,7 @@ class PixelJoyService:
         if candidates:
             candidates.sort(key=lambda item: item[0], reverse=True)
             return candidates[0][1][:600], candidates[0][2]
-        return "MOTE READY", "mote"
+        return "MOTE READY", ""
 
     def _settings_from_config(self, config: dict) -> dict:
         color = normalize_color(config.get("pixeljoy_color"))
@@ -298,13 +302,18 @@ class PixelJoyService:
         enabled = settings["enabled"] if enabled_override is None else bool(enabled_override)
         if not self._last_text and enabled:
             self._last_text, self._last_speaker = self._latest_message(config)
+        speaker = (
+            self._last_speaker
+            if config.get("companion_enabled", False)
+            else ""
+        )
         payload = {
             "enabled": enabled,
             "address": settings["address"],
             "model": settings["model"],
             "name": settings["name"],
             "text": self._last_text,
-            "speaker": self._last_speaker or "mote",
+            "speaker": speaker,
             "repeat": bool(config.get("pixeljoy_repeat", False)),
             "trigger": int(self._trigger),
             "color": settings["color"],
@@ -546,7 +555,11 @@ class PixelJoyService:
             ),
             "last_text": self._last_text,
             "repeat": bool(config.get("pixeljoy_repeat", False)),
-            "speaker": self._last_speaker,
+            "speaker": (
+                self._last_speaker
+                if config.get("companion_enabled", False)
+                else ""
+            ),
             "trigger": int(self._trigger),
             "last_scan_at": self._last_scan_at,
             "devices": copy.deepcopy(self._last_scan),
@@ -753,7 +766,11 @@ class PixelJoyService:
                     self._last_text, self._last_speaker = self._latest_message(config)
                 self._trigger += 1
                 trigger = self._trigger
-                speaker = self._last_speaker
+                speaker = (
+                    self._last_speaker
+                    if config.get("companion_enabled", False)
+                    else ""
+                )
             try:
                 self._write_live(config, self._last_text, True)
             except Exception as exc:  # noqa: BLE001
@@ -810,7 +827,7 @@ class PixelJoyService:
                         "--speed",
                         str(settings["speed_value"]),
                         "--speaker",
-                        self._last_speaker or "mote",
+                        "mote" if config.get("companion_enabled", False) else "",
                         "--timeout",
                         "10",
                     ],

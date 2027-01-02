@@ -1391,7 +1391,12 @@ class MoteEngine:
         pixeljoy = getattr(self.manager, "pixeljoy", None)
         if pixeljoy is not None:
             try:
-                pixeljoy.send_text(parsed["thought"], speaker="mote")
+                with self._lock:
+                    companion_enabled = bool(self.config.get("companion_enabled", False))
+                pixeljoy.send_text(
+                    parsed["thought"],
+                    speaker="mote" if companion_enabled else "",
+                )
             except Exception as exc:  # noqa: BLE001
                 log(f"mote: pixeljoy notify failed: {exc}")
         log(
