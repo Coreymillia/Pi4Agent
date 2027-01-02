@@ -407,11 +407,17 @@ with an endless, persistent quantum adventure and pauses the Cloud Companion.
   replay until Story mode is disabled (state persists).
 - **PixelJoy:** newest story beat is sent as plain text (no speaker icons in
   Story mode).
-- **Phase 1 note:** Qwen 0.5B narrates prose; choices, journal reflections, and
-  next plans are director-generated/validated (with optional model fields when
-  returned) so continuity never depends on fragile JSON from the 0.5B model.
-  Beat generation takes ~95–105s on the Pi; chat ~57s; cadence default 3
-  minutes.
+- **Persistence:** Story progress lives in `data/story_state.json`
+  (`next_event_id`, beat count, chapter/beat count, location, universe,
+  plan, characters, inventory, mysteries, discoveries, decisions, timelines,
+  recent events, `next_beat_at`), with append-only journals/events and fsync;
+  restarting the service, switching Story mode off/on, or powering down
+  resumes from the last committed beat instead of starting over. A beat that
+  was interrupted before commit is simply regenerated on the next run. When
+  Story mode is switched off, Story pauses and regular Mote thoughts resume;
+  switching it back on resumes the saved adventure. During sleep the Story
+  loop pauses and `next_beat_at` is preserved; on wake the overdue beat
+  generates and the normal cadence continues.
 
 ### Playback (Story + normal Mote stream)
 
@@ -482,19 +488,25 @@ image API (same request pattern as DaliCam):
   portal/mystery beats) using the beat's `new_character`/`new_object`/location/
   concept fields plus Qwen's narration.
 - **Random daily schedule:** each local calendar day gets a randomized set of
-  time slots spread across the remaining day for the configured 1–25 image
-  count. Slots are persisted in `data/story_images_state.json`; missed slots
-  are caught up (with a small minimum gap), failures retry with backoff, and
-  the cap is strictly enforced. Story events already illustrated are tracked
+  time slots spread across the remaining **awake** day (when sleep is enabled,
+  slots exclude the sleep window) for the configured 1–25 image count. Slots
+  are persisted in `data/story_images_state.json`; missed slots are caught up
+  (with a small minimum gap), failures retry with backoff, and the cap is
+  strictly enforced. Story events already illustrated are tracked
   (`illustrated_event_ids`) so the same beat is not reused. Manual **Generate
-  one now** consumes the next slot/quota.
+  one now** consumes the next slot/quota and is blocked while Mote is sleeping.
+  The image worker pauses during sleep and resumes on wake.
 - **Storage:** `data/story_images/<ISO-week>/<timestamp>-beat<id>-<style>.jpg`
   plus `.json` sidecar metadata (subject, full prompt, style, model, chapter,
   location, event id, story excerpt). Files are never auto-deleted.
-- **Local Mote popup:** when Story images are enabled, a local-only thumbnail
-  popup appears for the newest image (default 5 minutes, configurable 0–60;
-  click to dismiss). Guests never receive `story_images` payloads and the
-  popup element/script are only in the local Mote page.
+- **Local Mote popup + header Gallery button:** when Story images are enabled,
+  a local-only thumbnail popup appears for the newest image (default 5 minutes,
+  configurable 0–60; click to dismiss). The local Mote header now has a
+  **Gallery** button (`Gal` on the narrow 3.5" screen) that opens an in-Mote
+  weekly gallery overlay with thumbnails, prompt details, **Download JPG**, and
+  **Download week ZIP**; it also links to the full WebUI `/gallery` page.
+  Guests never receive `story_images` payloads or the button/overlay. The
+  popup is suppressed while Mote is sleeping or the gallery overlay is open.
 - **WebUI weekly gallery:** main WebUI header link **Gallery** → `/gallery`
   (local-only; guests are redirected to `/guest` and image APIs return 403).
   Shows status (enabled/key/model/style/today count/next slot/error), weekly

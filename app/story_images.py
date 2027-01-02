@@ -28,9 +28,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
-    from mote import _atomic_write_json, _load_json, log
+    from mote import _atomic_write_json, _load_json, is_sleeping, log
 except ImportError:  # imported as app.story_images
-    from .mote import _atomic_write_json, _load_json, log
+    from .mote import _atomic_write_json, _load_json, is_sleeping, log
 
 META_IMAGE_ENDPOINT = "https://api.meta.ai/v1/images/generations"
 DEFAULT_MODEL = "muse-image-2.0"
@@ -68,6 +68,7 @@ MAX_ILLUSTRATED_EVENT_IDS = 200
 
 DEFAULT_STATE = {
     "day_key": "",
+    "sleep_key": "",
     "per_day": 0,
     "slots": [],
     "completed": 0,
@@ -131,6 +132,7 @@ class StoryImageService:
         if isinstance(data, dict):
             state.update(data)
         state["day_key"] = str(state.get("day_key") or "")
+        state["sleep_key"] = str(state.get("sleep_key") or "")
         state["per_day"] = max(0, min(int(_safe_float(state.get("per_day"), 0)), MAX_IMAGES_PER_DAY))
         slots = []
         for value in state.get("slots") or []:
@@ -212,6 +214,55 @@ class StoryImageService:
             )
         return result
 
+    @staticmethod
+    def _sleep_minutes(config: dict, key: str, default: str) -> int | None:
+        raw = str(config.get(key, default) or default).strip()
+        match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", raw)
+        if not match:
+            return None
+        return int(match.group(1)) * 60 + int(match.group(2))
+
+    def _sleep_key(self, config: dict) -> str:
+        if not config.get("sleep_enabled", False):
+            return "off"
+        return f"on:{config.get('sleep_start', '01:00')}:{config.get('sleep_end', '10:00')}"
+
+    def _awake_intervals(self, config: dict, now: float) -> list[tuple[float, float]]:
+        start_ts, end_ts = day_bounds(now)
+        lo = max(now + 5.0, start_ts)
+        hi = end_ts - 5.0
+        if hi <= lo:
+            return []
+        intervals = [(lo, hi)]
+        if config.get("sleep_enabled", False):
+            start_min = self._sleep_minutes(config, "sleep_start", "01:00")
+            end_min = self._sleep_minutes(config, "sleep_end", "10:00")
+            if start_min is not None and end_min is not None and start_min != end_min:
+                if start_min < end_min:
+                    sleeps = [
+                        (
+                            start_ts + start_min * 60.0,
+                            start_ts + end_min * 60.0,
+                        )
+                    ]
+                else:
+                    sleeps = [
+                        (start_ts, start_ts + end_min * 60.0),
+                        (start_ts + start_min * 60.0, end_ts),
+                    ]
+                for sleep_start, sleep_end in sleeps:
+                    next_intervals = []
+                    for a, b in intervals:
+                        if sleep_end <= a or sleep_start >= b:
+                            next_intervals.append((a, b))
+                        else:
+                            if a < sleep_start:
+                                next_intervals.append((a, sleep_start))
+                            if sleep_end < b:
+                                next_intervals.append((sleep_end, b))
+                    intervals = next_intervals
+        return [(a, b) for a, b in intervals if b - a >= 1.0]
+
     def _prepare_locked(self, config: dict, now: float) -> None:
         per_day = self._per_day(config)
         today = day_key(now)
@@ -224,25 +275,48 @@ class StoryImageService:
             state["retry_at"] = 0
             state["slots"] = []
             state["per_day"] = per_day
+            state["sleep_key"] = ""
             changed = True
         completed = int(state.get("completed") or 0)
         remaining = max(0, per_day - completed)
         slots = list(state.get("slots") or [])
-        if int(state.get("per_day") or 0) != per_day or len(slots) != remaining:
-            start_ts, end_ts = day_bounds(now)
-            lo = max(now + 5.0, start_ts)
-            hi = end_ts - 5.0
-            if remaining <= 0:
+        sleep_key = self._sleep_key(config)
+        if (
+            int(state.get("per_day") or 0) != per_day
+            or len(slots) != remaining
+            or str(state.get("sleep_key") or "") != sleep_key
+        ):
+            intervals = self._awake_intervals(config, now)
+            total_seconds = sum(b - a for a, b in intervals)
+            if remaining <= 0 or not intervals or total_seconds <= 0:
                 new_slots = []
-            elif hi <= lo:
-                new_slots = [now + 5.0 + index * MIN_GENERATION_GAP_SECONDS for index in range(remaining)]
-            elif hi - lo < remaining * 10.0:
-                step = max(1.0, (hi - lo) / max(1, remaining))
-                new_slots = [lo + step * index for index in range(remaining)]
+            elif total_seconds < remaining * 10.0:
+                step = max(0.5, total_seconds / max(1, remaining))
+                new_slots = []
+                offset = 0.0
+                for a, b in intervals:
+                    cursor = a
+                    while len(new_slots) < remaining and cursor < b:
+                        new_slots.append(cursor)
+                        cursor += step
+                    offset += b - a
             else:
-                new_slots = sorted(random.uniform(lo, hi) for _ in range(remaining))
+                new_slots = []
+                for _ in range(remaining):
+                    pick = random.uniform(0.0, total_seconds)
+                    cursor = 0.0
+                    for a, b in intervals:
+                        span = b - a
+                        if pick <= cursor + span:
+                            new_slots.append(a + (pick - cursor))
+                            break
+                        cursor += span
+                    else:
+                        new_slots.append(intervals[-1][1] - 1.0)
+                new_slots.sort()
             state["slots"] = new_slots
             state["per_day"] = per_day
+            state["sleep_key"] = sleep_key
             changed = True
         if changed:
             self._save_locked()
@@ -553,6 +627,8 @@ class StoryImageService:
             return {"ok": False, "error": "Story mode is off"}
         if not self._key(config):
             return {"ok": False, "error": "Meta API key is missing"}
+        if is_sleeping(config):
+            return {"ok": False, "error": "Mote is sleeping"}
         now = time.time()
         with self._lock:
             self._prepare_locked(config, now)
@@ -743,6 +819,8 @@ class StoryImageService:
                     wait_seconds = 5.0
                 elif not self._key(config):
                     wait_seconds = 5.0
+                elif is_sleeping(config):
+                    wait_seconds = 10.0
                 else:
                     now = time.time()
                     due_event = None

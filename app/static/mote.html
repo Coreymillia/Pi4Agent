@@ -10,7 +10,7 @@
       document.title = "Mote Screensaver";
     }
   </script>
-  <link rel="stylesheet" href="/mote.css?v=26">
+  <link rel="stylesheet" href="/mote.css?v=27">
   <link rel="stylesheet" href="/typing.css?v=1">
   <link rel="stylesheet" href="/trivia.css?v=2">
   <link rel="stylesheet" href="/tetris.css?v=4">
@@ -163,6 +163,7 @@
       <button id="fullscreen-btn" class="corner-btn" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button>
       <button id="story-btn" class="corner-btn" type="button" title="Story mode">Story</button>
       <button id="playback-btn" class="corner-btn playback-btn" type="button" title="Playback new messages since last playback"><span class="playback-long">Playback</span><span class="playback-short">▶</span></button>
+      <button id="gallery-btn" class="corner-btn gallery-btn" type="button" title="Story image gallery & downloads"><span class="gallery-long">Gallery</span><span class="gallery-short">Gal</span></button>
       <button id="games-btn" class="corner-btn" type="button" title="Games">Games</button>
       <button id="talk-btn" class="corner-btn" type="button" title="Talk to Mote">Talk</button>
       <button id="settings-btn" class="corner-btn" type="button" title="Settings" aria-label="Settings">⚙</button>
@@ -618,6 +619,19 @@
     </div>
   </div>
 
+  <div id="gallery-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Story image gallery">
+    <div class="panel gallery-panel">
+      <div class="panel-head">
+        <span>Story Image Gallery</span>
+        <div class="story-head-actions">
+          <a class="action-btn secondary mini-btn" href="/gallery" title="Open the full WebUI gallery page">WebUI page</a>
+          <button id="gallery-close" class="close-btn" type="button" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div id="gallery-overlay-body" class="gallery-overlay-body"></div>
+    </div>
+  </div>
+
   <aside id="story-image-popup" class="story-image-popup hidden" role="status" aria-live="polite" title="New image from Mote's story">
     <img id="story-image-popup-img" alt="New story image reference">
     <div class="story-image-popup-body">
@@ -635,7 +649,7 @@
   <script src="/scene_env.js?v=3"></script>
   <script src="/story_ui.js?v=4"></script>
   <script src="/playback_ui.js?v=1"></script>
-  <script src="/story_images_ui.js?v=1"></script>
-  <script src="/mote.js?v=27"></script>
+  <script src="/story_images_ui.js?v=3"></script>
+  <script src="/mote.js?v=28"></script>
 </body>
 </html>

@@ -2153,6 +2153,7 @@
     closeChat();
     els.settingsOverlay.classList.add("hidden");
     els.readerOverlay.classList.add("hidden");
+    if (window.MoteStoryImages && MoteStoryImages.close) MoteStoryImages.close();
   }
 
   async function toggleFullscreen() {
@@ -2205,6 +2206,7 @@
         !els.settingsOverlay.classList.contains("hidden") ||
         !els.readerOverlay.classList.contains("hidden") ||
         Boolean(window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen()) ||
+        Boolean(window.MoteStoryImages && MoteStoryImages.isOpen && MoteStoryImages.isOpen()) ||
         (els.gamesOverlay && !els.gamesOverlay.classList.contains("hidden")) ||
         anyGameOpen()
     );
@@ -2265,7 +2267,8 @@
       if (
         !els.chatOverlay.classList.contains("hidden") ||
         !els.settingsOverlay.classList.contains("hidden") ||
-        !els.readerOverlay.classList.contains("hidden")
+        !els.readerOverlay.classList.contains("hidden") ||
+        (window.MoteStoryImages && MoteStoryImages.isOpen && MoteStoryImages.isOpen())
       ) {
         return;
       }
@@ -2341,7 +2344,9 @@
       const tag = (event.target && event.target.tagName) || "";
       const typingInInput = ["INPUT", "TEXTAREA", "SELECT"].includes(tag);
       if (event.key === "Escape") {
-        if (window.TetrisGame && TetrisGame.isOpen()) {
+        if (window.MoteStoryImages && MoteStoryImages.isOpen && MoteStoryImages.isOpen()) {
+          MoteStoryImages.close();
+        } else if (window.TetrisGame && TetrisGame.isOpen()) {
           const consumed = TetrisGame.handleEscape && TetrisGame.handleEscape();
           if (!consumed) TetrisGame.close();
         } else if (window.TriviaGame && TriviaGame.isOpen()) {
@@ -2358,7 +2363,8 @@
         } else if (
           els.chatOverlay.classList.contains("hidden") &&
           els.settingsOverlay.classList.contains("hidden") &&
-          els.readerOverlay.classList.contains("hidden")
+          els.readerOverlay.classList.contains("hidden") &&
+          !(window.MoteStoryImages && MoteStoryImages.isOpen && MoteStoryImages.isOpen())
         ) {
           exitMote();
         } else {
@@ -2376,7 +2382,8 @@
         els.chatOverlay.classList.contains("hidden") &&
         els.settingsOverlay.classList.contains("hidden") &&
         els.readerOverlay.classList.contains("hidden") &&
-        !(window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen())
+        !(window.MoteStoryUI && MoteStoryUI.isOpen && MoteStoryUI.isOpen()) &&
+        !(window.MoteStoryImages && MoteStoryImages.isOpen && MoteStoryImages.isOpen())
       ) {
         toggleFullscreen();
       }

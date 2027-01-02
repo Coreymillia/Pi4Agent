@@ -1273,3 +1273,30 @@ cd ~/Pi4Agent && ./scripts/start-webui.sh
   request URL/headers/body/response decode, file+sidecar storage, state/
   illustrated ids, gallery/zip/path traversal, daily cap, day rollover, error
   response + key redaction + retry backoff, missing key; all existing tests pass.
+
+### Story persistence verification, header Gallery overlay, sleep-aware images
+
+- Persistence test (`/tmp/test_story.py`): reloads `StoryService` from the same
+  state dir and verifies total_beats/chapter/title/location/universe/
+  journal_count/next_beat_at/timelines/recent event IDs and journal entries
+  survive; verifies `on_config_updated()` while Story mode off/on does not
+  reset `next_beat_at` or beat count. Story state/events/journal are already
+  persisted with atomic saves/fsync.
+- Local Mote header **Gallery** button (`gallery-btn`; full label HDMI, `Gal`
+  under 600px) added to `mote.html` (local only; not guest). It opens
+  `#gallery-overlay` managed by `story_images_ui.js` (`v=3`): fetch
+  `/api/story/images`, status line, weekly sections with Download week ZIP,
+  thumbnail cards, metadata, prompt details, Download JPG, and a link to the
+  WebUI `/gallery` page. Escape/backdrop closes; `mote.js` (`v=28`) treats the
+  overlay like other overlays for Escape, f-key/fullscreen, ripple/touch, and
+  pet/controller pause. Popup hides while overlay is open and while sleeping.
+  CSS appended for header button responsive label + overlay; `mote.css=v=27`.
+- Sleep-aware image service (`app/story_images.py`): daily random slots are
+  restricted to awake intervals (sleep window subtracted from remaining day;
+  handles same-day and overnight wrap sleep schedules; recalculates when sleep
+  config changes via `sleep_key`); worker skips generation while
+  `is_sleeping(config)`; `generate_now` returns "Mote is sleeping". State
+  payload scheduling and tests cover awake intervals and overnight wrap.
+- Tests: all story, story_images, playback, threads, companion, pixeljoy, pet,
+  scene tests pass. Mock screenshots verified header button (480×320), gallery
+  overlay with cards/downloads, local popup, settings section.
